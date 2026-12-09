@@ -1,0 +1,6 @@
+Velum é um gravador de voz, importador de áudio e assistente de notas de reunião open-source e local-first.
+
+- Grave diretamente pelo microfone do iPhone ou importe áudios do app Arquivos e da folha de compartilhamento do iOS.
+- Sincronize gravações via Bluetooth LE de gravadores Plaud suportados (e gravadores testados pela comunidade).
+- Transcreva, identifique falantes e resuma totalmente no dispositivo com modelos abertos, ou conecte seu próprio servidor compatível com OpenAI.
+- Sem conta, sem login, sem telemetria e sem nuvem obrigatória. Chaves ficam salvas apenas no Keychain do dispositivo.

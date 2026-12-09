@@ -1,0 +1,6 @@
+Velum is an open-source, local-first voice recorder, audio importer, and meeting note assistant.
+
+- Record directly from your iPhone microphone or import audio from Files and the iOS share sheet.
+- Sync recordings over Bluetooth LE from supported Plaud voice recorders (and community-tested recorders).
+- Transcribe, identify speakers, and summarize fully on-device using open-weight speech and language models, or connect your own OpenAI-compatible API endpoint.
+- No account, no login, no telemetry, and no cloud required. Secrets stay in iOS Keychain on your device.

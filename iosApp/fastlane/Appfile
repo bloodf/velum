@@ -1,0 +1,2 @@
+app_identifier(ENV["VELUM_IOS_BUNDLE_ID"] || "dev.velum.app")
+team_id(ENV["APPLE_TEAM_ID"]) if ENV["APPLE_TEAM_ID"] && !ENV["APPLE_TEAM_ID"].empty?

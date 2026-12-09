@@ -111,6 +111,14 @@ Phone-only / external (no Plaud required):
 - [x] Desktop UX parity: `/usr/bin/afconvert` normalization for mp3/m4a/aac/flac/caf/aiff, Compose Desktop `Tray` menu bar, startup orphan PCM spill sweep, locale fix, DMG packaging script (`scripts/build-macos-dmg.sh`), and `.github/workflows/release-macos.yml` (`#33`; Apple Developer ID signing/notarization secrets remain owner release step)
 - [x] Local read-only JSON-RPC 2.0 MCP server + CLI (`VelumMcpServer`, `VelumCli`: `list_recordings`, `search_recordings`, `get_recording`, `list_speakers`, `list_templates`) (`#34`)
 
+### iOS 1.0 (#35–#37, #46 — software & CI complete; physical iPhone + Apple Developer account owner-gated)
+- [x] Keychain-backed `IosSecureStore` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, device-local, no iCloud sync; closes iOS S15) + `IosSecureStoreTest` (`#35`)
+- [x] CryptoKit AES-256-GCM `ProfileCipher.ios.kt` (replacing passthrough) + `IosProfileCipherTest` (`#36`)
+- [x] Xcode project (`iosApp/project.yml`), `UIBackgroundModes: [audio, bluetooth-central]`, `CFBundleDocumentTypes` (`public.audio`), `PrivacyInfo.xcprivacy` ("Data Not Collected"), `scripts/check-ios-plist.sh`, and macOS `ios-build` CI job in `.github/workflows/ci.yml` (`#35`, `#36`, `#37`)
+- [x] On-device iOS AI bridge (`LocalAiRuntime.swift` -> `sherpa-onnx @ 1.13.8` + `LiteRT-LM @ 0.16.1`), `AVAudioRecorder` mic capture, `IosChunkedStreamingTranscriber`, Files/share-sheet import (`#36`)
+- [x] Fastlane TestFlight/App Store lanes (`iosApp/fastlane/`), EN/PT-BR metadata, `.github/workflows/release-ios.yml`, and `docs/IOS_RELEASE.md` (`#37`)
+- [ ] Owner: physical iPhone BLE unlock/download + thermal check (`#35`, `#36`) and Apple Developer secrets for TestFlight/App Store (`#37`)
+
 ### App surfaces
 - [x] Search (Files / Templates)
 - [x] Share / export Markdown (Android share sheet; desktop clipboard/file)

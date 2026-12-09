@@ -36,10 +36,19 @@ targets:
         CFBundleName: Velum
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Audio
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.audio
+        LSSupportsOpeningDocumentsInPlace: false
         NSBluetoothAlwaysUsageDescription: Velum talks to your voice recorder over Bluetooth to sync recordings.
         NSBluetoothPeripheralUsageDescription: Velum talks to your voice recorder over Bluetooth to sync recordings.
+        NSCalendarsUsageDescription: Velum reads your calendar events to suggest meeting titles for recordings.
+        NSCalendarsFullAccessUsageDescription: Velum reads your calendar events to suggest meeting titles for recordings.
         NSMicrophoneUsageDescription: Velum uses your microphone to record audio you choose to capture.
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, bluetooth-central]
         UILaunchScreen: {}
         # Compose Multiplatform aborts at launch without this (PlistSanityCheck).
         CADisableMinimumFrameDurationOnPhone: true

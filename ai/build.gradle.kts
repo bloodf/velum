@@ -119,6 +119,7 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+            implementation("dev.whyoleg.cryptography:cryptography-provider-cryptokit:0.6.0")
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
