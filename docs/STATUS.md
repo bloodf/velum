@@ -119,6 +119,15 @@ Phone-only / external (no Plaud required):
 - [x] Fastlane TestFlight/App Store lanes (`iosApp/fastlane/`), EN/PT-BR metadata, `.github/workflows/release-ios.yml`, and `docs/IOS_RELEASE.md` (`#37`)
 - [ ] Owner: physical iPhone BLE unlock/download + thermal check (`#35`, `#36`) and Apple Developer secrets for TestFlight/App Store (`#37`)
 
+### Serverless P2P Sync (#65–#73)
+- [x] Pure-Kotlin RFC 7748 X25519 + HKDF-SHA256 + 3-message Noise-style mutually authenticated forward-secret handshake + monotonic-nonce ChaCha20-Poly1305 `EncryptedSyncChannel` (`X25519.kt`, `PairedPeerStore.kt`, `SyncCryptoSession.kt`, `docs/P2P_SYNC_SECURITY.md`) (`#68`)
+- [x] Device pairing via single-use QR URI (`velum-pair://v1?...`) + Beans-style 4-word passphrase (`SyncPairing.kt`), peer rename & revocation (`#65`)
+- [x] SQLDelight v8 CRDT sync engine (`7.sqm`, `SyncEngine.kt`: per-field LWW `HlcClock`/`SyncRecord`, tombstones, drift rejection, secret-stripping settings allowlist) + 64 KiB resumable SHA-256 content-dedup chunked audio (`ChunkedAudioTransfer.kt`) (`#69`)
+- [x] Direct LAN TCP transport (`TcpSyncTransport.kt`), macOS mDNS advertiser (`MacosMdnsDiscovery.kt`), Android NSD discovery (`AndroidNsdDiscovery`) (`#66`)
+- [x] Cross-network WebRTC DataChannel transport (`WebRtcSyncTransport.kt`: public STUN-only, copy-paste/QR Offer-Answer signaling, 16 KiB SCTP-safe chunking, explicit NAT/CGNAT diagnostics) (`#67`)
+- [x] Offline fallbacks: `.vlmb` encrypted bundle bridge (`SyncBundleBridge.kt`, passphrase or paired-key) + 244-byte MTU Bluetooth stream transport (`BluetoothSyncTransport.kt`) (`#71`)
+- [x] Background sync (`P2pSyncWorker`/`P2pSyncScheduler` unmetered + battery-not-low WorkManager on Android; `DesktopSyncDaemon` on macOS) + Settings `P2pSyncSettingsScreen` UI (`#70`, `#72`)
+
 ### App surfaces
 - [x] Search (Files / Templates)
 - [x] Share / export Markdown (Android share sheet; desktop clipboard/file)

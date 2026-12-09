@@ -29,12 +29,18 @@ kotlin {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
         }
-        androidMain.dependencies {
-            implementation(libs.sqldelight.android)
-            implementation(libs.requery.sqlite.android)
+        androidMain {
+            kotlin.srcDir("src/jvmSharedMain/kotlin")
+            dependencies {
+                implementation(libs.sqldelight.android)
+                implementation(libs.requery.sqlite.android)
+            }
         }
-        jvmMain.dependencies {
-            implementation(libs.sqldelight.jvm)
+        jvmMain {
+            kotlin.srcDir("src/jvmSharedMain/kotlin")
+            dependencies {
+                implementation(libs.sqldelight.jvm)
+            }
         }
         iosMain.dependencies {
             implementation(libs.sqldelight.native)
@@ -64,7 +70,7 @@ sqldelight {
     databases {
         create("VelumDatabase") {
             packageName.set("dev.velum.core.db")
-            // Schema version is 7 (Velum.sq + migrations/1.sqm .. 6.sqm). Next change needs migrations/7.sqm.
+            // Schema version is 8 (Velum.sq + migrations/1.sqm .. 7.sqm). Next change needs migrations/8.sqm.
             // See src/commonMain/sqldelight/dev/velum/core/db/migrations/README.md
             migrationOutputDirectory.set(layout.buildDirectory.dir("generated/sqldelight/migrations"))
             verifyMigrations.set(true)

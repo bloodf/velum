@@ -56,6 +56,7 @@ fun SettingsHubScreen(
     onAppearance: () -> Unit,
     onStoragePrivacy: () -> Unit,
     onAbout: () -> Unit,
+    onP2pSync: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     // Pin ScreenTopBar outside the scroll so Back stays reachable after
@@ -77,8 +78,16 @@ fun SettingsHubScreen(
                 strings.settingsUi.sectionDevices,
                 onDevices,
                 icon = Icons.Outlined.Devices,
-                showDivider = false,
+                showDivider = onP2pSync != null,
             )
+            if (onP2pSync != null) {
+                ChevronRow(
+                    "Device Sync (P2P)",
+                    onP2pSync,
+                    icon = Icons.Outlined.Devices,
+                    showDivider = false,
+                )
+            }
 
             SectionLabel(strings.settingsUi.sectionRecording)
             ChevronRow(strings.settingsUi.recording, onRecording, icon = Icons.Outlined.Mic, showDivider = false)

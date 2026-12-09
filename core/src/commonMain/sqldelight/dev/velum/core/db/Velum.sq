@@ -99,6 +99,25 @@ CREATE TABLE summary_version (
 );
 CREATE INDEX IF NOT EXISTS summary_version_recording_id ON summary_version(recording_id);
 
+CREATE TABLE sync_record_state (
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  hlc_wall_ms INTEGER NOT NULL,
+  hlc_counter INTEGER NOT NULL,
+  hlc_node TEXT NOT NULL,
+  fields_json TEXT NOT NULL,
+  PRIMARY KEY (entity_type, entity_id)
+);
+CREATE INDEX IF NOT EXISTS sync_record_state_hlc ON sync_record_state(hlc_wall_ms, hlc_counter);
+
+CREATE TABLE sync_peer_cursor (
+  peer_id TEXT NOT NULL PRIMARY KEY,
+  last_hlc_wall_ms INTEGER NOT NULL,
+  last_hlc_counter INTEGER NOT NULL,
+  last_hlc_node TEXT NOT NULL,
+  last_sync_ms INTEGER NOT NULL
+);
+
 selectAllRecordings:
 SELECT * FROM recording WHERE trashed = 0 ORDER BY started_at DESC;
 
@@ -362,3 +381,27 @@ DELETE FROM summary_version WHERE recording_id = ?;
 
 countTemplates:
 SELECT COUNT(*) FROM template;
+
+upsertSyncRecordState:
+INSERT OR REPLACE INTO sync_record_state(
+  entity_type, entity_id, hlc_wall_ms, hlc_counter, hlc_node, fields_json
+) VALUES (?, ?, ?, ?, ?, ?);
+
+selectSyncRecordState:
+SELECT * FROM sync_record_state WHERE entity_type = ? AND entity_id = ?;
+
+selectAllSyncRecordStates:
+SELECT * FROM sync_record_state ORDER BY hlc_wall_ms ASC, hlc_counter ASC;
+
+selectSyncRecordsSince:
+SELECT * FROM sync_record_state
+WHERE hlc_wall_ms > ? OR (hlc_wall_ms = ? AND hlc_counter > ?)
+ORDER BY hlc_wall_ms ASC, hlc_counter ASC;
+
+upsertSyncPeerCursor:
+INSERT OR REPLACE INTO sync_peer_cursor(
+  peer_id, last_hlc_wall_ms, last_hlc_counter, last_hlc_node, last_sync_ms
+) VALUES (?, ?, ?, ?, ?);
+
+selectSyncPeerCursor:
+SELECT * FROM sync_peer_cursor WHERE peer_id = ?;

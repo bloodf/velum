@@ -32,4 +32,5 @@ object Routes {
     const val STORAGE_PRIVACY = "storage_privacy"
     const val RECORDING_SETTINGS = "recording_settings"
     const val DEVICES_SETTINGS = "devices_settings"
+    const val P2P_SYNC = "p2p_sync"
 }

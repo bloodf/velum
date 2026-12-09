@@ -32,12 +32,14 @@ fun main() = application {
         )
     }
     val meetingDetector = remember { MacosMeetingDetector() }
+    val syncDaemon = remember(container) { dev.velum.app.sync.DesktopSyncDaemon(container.p2pSync) }
     LaunchedEffect(container) {
         // Jobs live in this process: requeue stranded rows and sweep stale spilled PCM dirs on startup.
         container.runDetached {
             sweepOrphanPcmSpill(System.currentTimeMillis() - STALE_PCM_SPILL_AGE_MS)
             container.requeueStrandedRecordings()
         }
+        syncDaemon.start(this)
         if (MacosNativeBridge.isAvailable) {
             meetingDetector.start(this)
         }
@@ -64,6 +66,7 @@ fun main() = application {
             Separator()
             Item("Quit Velum") {
                 meetingDetector.stop()
+                syncDaemon.stop()
                 exitApplication()
             }
         },

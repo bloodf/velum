@@ -139,6 +139,10 @@ class AppContainer(
         runCatching { databaseHandle.driver.close() }
         throw t
     }
+    val p2pSync = dev.velum.app.sync.P2pSyncCoordinator(
+        db = database,
+        secureStore = secureStore,
+    )
     /**
      * In-memory FirstRun gate. Initial value is read once on the container
      * construction path (Android: [Dispatchers.IO] in VelumApplication) — never

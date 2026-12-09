@@ -536,6 +536,13 @@ private fun VelumRoot(container: AppContainer) {
                             onAppearance = { navController.navigate(Routes.APPEARANCE) },
                             onStoragePrivacy = { navController.navigate(Routes.STORAGE_PRIVACY) },
                             onAbout = { navController.navigate(Routes.ABOUT) },
+                            onP2pSync = { navController.navigate(Routes.P2P_SYNC) },
+                        )
+                    }
+                    composable(Routes.P2P_SYNC) {
+                        dev.velum.app.ui.sync.P2pSyncSettingsScreen(
+                            container = container,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable(Routes.DEVICES_SETTINGS) {
