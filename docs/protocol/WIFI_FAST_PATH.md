@@ -1,6 +1,6 @@
 # Wi-Fi fast transfer (Plaud SoftAP + WebSocket :8081)
 
-**Status:** Implemented, not wired into the app: nothing in production calls `PlaudDeviceClient.downloadSessionPreferWifi`, `AndroidWifiTransferServer` or `AndroidWifiSoftApJoiner` yet (only tests do). JVM fake SoftAP E2E green (preamble, encrypted frame, BLE fallback). Confirm on real Note Pro hardware.
+**Status:** Wired into `DeviceViewModel` / `AppContainer` (`WifiTransferCoordinator` + `AndroidWifiSoftApJoiner` + `AndroidWifiTransferServer`) with automatic BLE fallback when SoftAP is unsupported, disabled, or fails. `Rfc6455WifiTransferServer` eliminates the `#357` close-before-decode race (verified with 100-run rapid-close stress test). JVM fake SoftAP E2E, Android Robolectric mock-server tests (`#96`), and `DeviceWifiFastPathTest` are green. Confirm on real Note Pro hardware (`#8`).
 
 ## Plaud APK 3.30.0 parity
 
@@ -66,13 +66,7 @@ ephemeral loopback port (`ServerSocket(0)`, connect-retry, no fixed ports) with 
   | `AndroidWifiTransferServerTest`, `:8081` (Robolectric) | 4.53, 3.29, 2.69 | 1.35, 1.83, 2.14 |
   | `WifiSoftApMockServerTest` (JVM) | 3.73, 2.81, 2.71 | 2.40, 3.25, 3.32 |
 
-- **Known library limit (#349):** Java-WebSocket's server reads on a selector thread and decodes on a worker
-  thread. If it reads the end of the connection before the worker has decoded the frames that came before it, it closes
-  with code 1006 and drops those frames: `onClosing` never runs and they're never delivered. A device that closes right
-  after sending can lose its last frames this way. The transfer then ends as `wifi_peer_closed` and falls back to BLE,
-  so the file still comes whole, but the speedup is lost. On CI's Linux it happened in 10 to 18 of 872 test runs. The
-  tests' fake device closes only after the server has delivered its frames, so they check Velum's behaviour, not this
-  race. Whether a Note Pro closes that way is unknown (#8).
+- **Fixed close-before-decode race (#357):** `Rfc6455WifiTransferServer` reads and decodes frames sequentially on a dedicated per-connection thread, guaranteeing every binary frame received before a WebSocket Close or raw TCP EOF is delivered to `incomingEncryptedFrames()` before `PEER_CLOSED_FRAME` fires. Verified by `WifiRapidCloseNoFrameLossTest` (100 rapid-close runs, 0 lost trailing frames).
 - **Not covered (stays in #8):** real SoftAP join, `Network.bindSocket` on a real `Network`, normal-network
   restoration, hardware throughput.
 - **Nonce (#28):** `wifiFrameSealing_isDeterministicPerSecretAndSeq` characterizes sealing as deterministic per

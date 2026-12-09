@@ -47,12 +47,14 @@ kotlin {
 
         androidMain {
             dependsOn(mobileMain)
+            kotlin.srcDir("src/jvmSharedMain/kotlin")
             dependencies {
                 implementation(libs.java.websocket)
             }
         }
 
         jvmMain {
+            kotlin.srcDir("src/jvmSharedMain/kotlin")
             dependencies {
                 implementation(libs.java.websocket)
             }

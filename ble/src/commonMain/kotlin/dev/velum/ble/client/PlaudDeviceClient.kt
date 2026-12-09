@@ -22,9 +22,12 @@ import dev.velum.protocol.Unlock
 import dev.velum.protocol.UnlockChunk
 import dev.velum.protocol.UnlockSecretLayout
 import dev.velum.ble.wifi.WifiFastTransferSession
+import dev.velum.ble.wifi.WifiFrameCipher
+import dev.velum.ble.wifi.WifiPayloadCipher
 import dev.velum.ble.wifi.WifiTransferCoordinator
 import dev.velum.ble.wifi.WifiTransferPreamble
 import dev.velum.ble.wifi.WifiTransferServer
+import dev.velum.ble.wifi.createWifiFrameCipher
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration
@@ -202,6 +205,12 @@ class PlaudDeviceClient(
         return Sessions.parseSessionList(payload, protocolVersion)
     }
 
+
+    /** Creates a Wi-Fi frame cipher bound to the active BLE session secret, or null if not unlocked. */
+    fun createWifiFrameCipher(mode: WifiPayloadCipher = WifiPayloadCipher.ChaCha20Poly1305): WifiFrameCipher? {
+        val sec = sessionSecret ?: return null
+        return createWifiFrameCipher(cipher, sec, mode)
+    }
 
     /**
      * SoftAP + WebSocket :8081 fast path (Plaud parity); on any Wi-Fi failure

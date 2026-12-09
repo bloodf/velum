@@ -42,6 +42,7 @@ import dev.velum.app.platform.writeMarkdownToExportFolder
 import dev.velum.core.integrations.MarkdownNoteExport
 import dev.velum.app.platform.MicCapture
 import dev.velum.app.platform.createMicCapture
+import dev.velum.app.platform.createWifiFastTransferFactory
 import dev.velum.app.platform.DOWNLOAD_PART_SUFFIX
 import dev.velum.app.platform.deleteFileAtPath
 import dev.velum.app.platform.deleteFileIfPresent
@@ -189,6 +190,7 @@ class AppContainer(
         localeTag = {
             resolveLanguageTag(settingsRepository.preferences.value.appLanguage, systemLanguageTag())
         },
+        wifiTransferFactory = createWifiFastTransferFactory(),
     )
     val integrationAuth = IntegrationAuthStore(secureStore, integrationConfig)
     val webhookSettings = WebhookSettingsStore(secureStore)

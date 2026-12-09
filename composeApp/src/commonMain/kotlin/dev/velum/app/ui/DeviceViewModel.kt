@@ -6,6 +6,8 @@ import dev.velum.app.i18n.DeviceUiCopy
 import dev.velum.app.platform.DownloadNotifyKind
 import dev.velum.app.platform.DownloadProgressNotifier
 import dev.velum.app.platform.PartialTransfer
+import dev.velum.app.platform.UnsupportedWifiFastTransferFactory
+import dev.velum.app.platform.WifiFastTransferFactory
 import dev.velum.app.platform.deleteAllPartialTransfers
 import dev.velum.app.platform.deletePartialTransfer as defaultDeletePartialTransfer
 import dev.velum.app.platform.openPartialTransfer as defaultOpenPartialTransfer
@@ -18,6 +20,11 @@ import dev.velum.ble.client.PlaudDeviceClient
 import dev.velum.ble.client.ResumableSessionDownload
 import dev.velum.ble.crypto.createFileDecryptor
 import dev.velum.ble.crypto.createSessionCipher
+import dev.velum.ble.wifi.WifiFastTransferSession
+import dev.velum.ble.wifi.WifiPayloadCipher
+import dev.velum.ble.wifi.WifiTransferCoordinator
+import dev.velum.ble.wifi.WifiTransferFailure
+import dev.velum.ble.wifi.WifiTransferPreamble
 import dev.velum.core.model.ConnectedDevice
 import dev.velum.core.model.ProcessingWarning
 import dev.velum.core.security.DeviceKeyImporter
@@ -45,6 +52,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -96,7 +104,6 @@ enum class DownloadWipeResult { Clean, PartialsLeft, StillRunning, Incomplete }
 class DeviceViewModel(
     private val ble: BleTransport,
     private val keyImporter: DeviceKeyImporter? = null,
-    @Suppress("unused")
     private val preferWifiFastPath: () -> Boolean = { true },
     private val persistDownloadedSession: suspend (DownloadedSessionAudio) -> String = {
         error("persistDownloadedSession not configured")
@@ -107,6 +114,8 @@ class DeviceViewModel(
     private val deletePartialTransfers: () -> Unit = ::deleteAllPartialTransfers,
     private val deletePartialTransfer: (sessionId: Long, deviceSerial: String?) -> Boolean = ::defaultDeletePartialTransfer,
     private val wipeJoinTimeout: Duration = 15.seconds,
+    private val wifiTransferFactory: WifiFastTransferFactory = UnsupportedWifiFastTransferFactory,
+    private val wifiTimeout: Duration = 45.seconds,
 ) : ViewModel() {
     val connectionState: StateFlow<BleConnectionState> =
         ble.connectionState.stateIn(viewModelScope, SharingStarted.Eagerly, BleConnectionState.Idle)
@@ -120,6 +129,8 @@ class DeviceViewModel(
     private var client: PlaudDeviceClient? = null
     internal val liveClient: PlaudDeviceClient? get() = client
     private var connectedSerial: String? = null
+    private var connectedDeviceName: String? = null
+    private var connectedCapabilities: DeviceCapabilities? = null
 
     /** Set when a download attempt discarded its partial after repeated read errors; picks the failure text. */
     private var discardedUnreadablePartial = false
@@ -194,6 +205,8 @@ class DeviceViewModel(
             withTimeoutOrNull(wipeJoinTimeout) { awaitDownloads() }
             closeClient()
             connectedSerial = null // an explicit disconnect forgets the device; a link drop does not
+            connectedDeviceName = null
+            connectedCapabilities = null
             _sessionUi.value = DeviceSessionUi()
             ble.disconnect()
         }
@@ -447,6 +460,33 @@ class DeviceViewModel(
         val partial = openPartialTransfer(sessionId, deviceSerial)
         // A mismatch seen on an earlier attempt that then failed to save is remembered with the partial.
         crcMismatch = partial?.crcMismatch() == true
+        // Try SoftAP Wi-Fi fast path on fresh downloads when supported and preferred; fall back to BLE on any failure (#8, #96).
+        val caps = connectedCapabilities
+        val canTryWifi = initialClient != null &&
+            preferWifiFastPath() &&
+            wifiTransferFactory.isSupported &&
+            caps != null &&
+            DeviceCapabilityRegistry.supportsWifiFastPath(caps) &&
+            sizeBytes > 0L &&
+            (partial == null || partial.length() == 0L)
+        if (canTryWifi) {
+            val wifiBytes = tryDownloadViaWifi(
+                client = initialClient,
+                keys = keys,
+                capabilities = caps,
+                sizeBytes = sizeBytes,
+                onProgress = ::onProgress,
+            )
+            if (wifiBytes != null) {
+                val recordingId = persistDownloadedSession(
+                    persist(wifiBytes.size.toLong()) { position, length ->
+                        wifiBytes.copyOfRange(position.toInt(), position.toInt() + length)
+                    },
+                )
+                partial?.delete()
+                return DownloadOutcome(recordingId, initialClient, crcMismatch = false, crc = CrcStatus.NotProvided)
+            }
+        }
         if (partial == null) {
             val c = initialClient ?: throw IllegalStateException("Not connected")
             val encrypted = c.downloadSession(sessionId, sizeBytes, ::onProgress)
@@ -509,6 +549,63 @@ class DeviceViewModel(
         }
         partial.delete()
         return DownloadOutcome(recordingId, finished, crcMismatch, result.crc)
+    }
+
+    private suspend fun tryDownloadViaWifi(
+        client: PlaudDeviceClient,
+        keys: DeviceIdentityKeys,
+        capabilities: DeviceCapabilities,
+        sizeBytes: Long,
+        onProgress: (Long) -> Unit,
+    ): ByteArray? {
+        val frameCipher = client.createWifiFrameCipher(WifiPayloadCipher.ChaCha20Poly1305) ?: return null
+        val handle = wifiTransferFactory.create(frameCipher)
+        val ssid = connectedDeviceName?.takeIf { it.isNotBlank() } ?: "PLAUD"
+        val password = keys.bindToken.ifBlank { "12345678" }
+        val preamble = WifiTransferPreamble.defaultToken(keys.bindToken.ifBlank { "local" })
+        val coordinator = WifiTransferCoordinator(
+            sessionFactory = { handle.session },
+            bleDownload = { ByteArray(0) },
+            wifiTimeout = wifiTimeout,
+            capabilities = capabilities,
+        )
+        val outcome = coordinator.transferOrFallback(
+            ssid = ssid,
+            password = password,
+            ssidIsPattern = connectedDeviceName.isNullOrBlank(),
+            port = handle.port,
+            preamble = preamble,
+            bindHost = handle.bindHost(),
+            assemble = { session -> assembleWifiSession(session, sizeBytes, onProgress) },
+        )
+        return (outcome as? WifiTransferCoordinator.Outcome.Wifi)?.bytes
+    }
+
+    private suspend fun assembleWifiSession(
+        session: WifiFastTransferSession,
+        expectedBytes: Long,
+        onProgress: (Long) -> Unit,
+    ): ByteArray {
+        val target = expectedBytes.toInt()
+        val assembled = ByteArray(target)
+        var offset = 0
+        session.incomingEncryptedFrames()
+            .transformWhile<ByteArray, Unit> { sealed ->
+                val plain = session.openIncoming(sealed)
+                    ?: throw WifiTransferFailure("wifi_frame_rejected")
+                val copyLen = minOf(plain.size, target - offset)
+                if (copyLen > 0) {
+                    plain.copyInto(assembled, destinationOffset = offset, startIndex = 0, endIndex = copyLen)
+                    offset += copyLen
+                    onProgress(offset.toLong())
+                }
+                offset < target
+            }
+            .collect { }
+        if (offset < target) {
+            throw WifiTransferFailure("wifi_incomplete")
+        }
+        return assembled
     }
 
     private class DownloadOutcome(val recordingId: String, val client: PlaudDeviceClient?, val crcMismatch: Boolean, val crc: CrcStatus)
@@ -605,6 +702,9 @@ class DeviceViewModel(
             val sessions = c.listSessions()
             val battery = c.readBattery()
             val wifiCapable = DeviceCapabilityRegistry.supportsWifiFastPath(caps)
+            val wifiEnabled = preferWifiFastPath() && wifiCapable && wifiTransferFactory.isSupported
+            connectedCapabilities = caps
+            connectedDeviceName = connected?.name
             val inLibrary = loadLibrarySessionIds(sessions.entries.map { it.sessionId }, dedupDeviceSerial(keys.serialNumber, connectedSerial))
             _sessionUi.value = DeviceSessionUi(
                 batteryPercent = battery.percent,
@@ -612,14 +712,14 @@ class DeviceViewModel(
                 librarySessionIds = inLibrary,
                 protocolVersion = hs.protocolVersion,
                 modelDisplayName = caps.displayName,
-                wifiFastPath = false,
+                wifiFastPath = wifiEnabled,
                 capabilities = caps,
                 recorderDriverId = "plaud",
                 statusMessage = DeviceUiCopy.readyStatus(
                     localeTag = localeTag(),
                     displayName = caps.displayName,
                     protocolVersion = hs.protocolVersion,
-                    wifiPreferred = false,
+                    wifiPreferred = wifiEnabled,
                     wifiCapable = wifiCapable,
                 ),
             )

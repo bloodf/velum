@@ -65,12 +65,11 @@ fun DevicesSettingsScreen(
             ChevronRow(strings.importKeys.title, onImportKeys, icon = Icons.Outlined.Key, showDivider = false)
             Spacer(Modifier.height(8.dp))
             SectionLabel(strings.settingsUi.wifiTransfer)
-            Text(
+            ToggleRow(
+                strings.settingsUi.preferWifiFastPath,
+                prefs.preferWifiFastPath,
+                { enabled -> container.settingsViewModel.runStorageAction { container.settingsRepository.setPreferWifiFastPath(enabled) } },
                 strings.settingsUi.preferWifiFastPathHint,
-                color = VelumInkSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
             ToggleRow(
                 strings.settingsUi.autoSyncWatchedFolders,
