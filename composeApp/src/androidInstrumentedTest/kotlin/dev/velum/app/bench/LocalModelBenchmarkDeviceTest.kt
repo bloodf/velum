@@ -91,6 +91,7 @@ class LocalModelBenchmarkDeviceTest {
             val window = ByteArray(w.endByte - w.startByte) { clip[(w.startByte + it) % clip.size] }
             ns += measureNanoTime { chars += transcriber.transcribe(AudioInput("bench.pcm", window, SAMPLE_RATE), id).text.length }
         }
+        val artifactSha = manager.stateFor(id)?.spec?.sha256.orEmpty()
         return BenchResult(
             task = BenchTask.Transcription,
             modelId = id,
@@ -102,6 +103,8 @@ class LocalModelBenchmarkDeviceTest {
             runtime = transcriber.engineId,
             timeBoundary = "windowed_asr_engine_transcribe_wall_clock_sum",
             rtfUnit = "ratio_elapsed_over_source_duration",
+            modelArtifactSha256 = artifactSha,
+            nativeRuntimeVersion = "sherpa-onnx-v1.13.8",
         )
     }
 
@@ -112,6 +115,7 @@ class LocalModelBenchmarkDeviceTest {
         val ns = measureNanoTime {
             text = engine.complete(LlmRequest("Summarize the meeting in five bullet points.", TRANSCRIPT), id).text
         }
+        val artifactSha = manager.stateFor(id)?.spec?.sha256.orEmpty()
         return BenchResult(
             task = BenchTask.Summary,
             modelId = id,
@@ -123,6 +127,8 @@ class LocalModelBenchmarkDeviceTest {
             runtime = engine.engineId,
             timeBoundary = "single_complete_call_wall_clock",
             rtfUnit = "ratio_elapsed_over_source_duration",
+            modelArtifactSha256 = artifactSha,
+            nativeRuntimeVersion = "litertlm-0.16.1",
         )
     }
 

@@ -40,8 +40,8 @@ class BenchmarkReportTest {
         val json = BenchReport(env, listOf(result())).toJson()
         listOf(
             "schemaVersion", "modelId", "workload", "rtf", "inputDurationMs", "elapsedMs", "peakRamBytes",
-            "outputChars", "runtime", "timeBoundary", "rtfUnit", "sdkInt", "abi",
-            "isEmulator", "device", "settings", "fixtureSensitivity", "peakRamMethod",
+            "outputChars", "runtime", "timeBoundary", "rtfUnit", "modelArtifactSha256", "nativeRuntimeVersion",
+            "sdkInt", "abi", "isEmulator", "device", "settings", "fixtureSensitivity", "peakRamMethod",
         ).forEach { assertTrue("\"$it\"" in json, "missing $it in $json") }
     }
 

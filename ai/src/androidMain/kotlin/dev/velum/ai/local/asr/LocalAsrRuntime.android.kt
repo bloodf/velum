@@ -387,16 +387,11 @@ actual class LocalAsrRuntime actual constructor() {
         text: String,
         tokens: Array<String>,
         timestamps: FloatArray,
-    ): List<TranscriptSegment> {
-        if (tokens.isEmpty() || timestamps.isEmpty()) {
-            return listOf(
-                TranscriptSegment(startMs = 0, endMs = 0, text = text),
-            )
-        }
-        val startMs = (timestamps.first() * 1000f).toLong().coerceAtLeast(0L)
-        val endMs = (timestamps.last() * 1000f).toLong().coerceAtLeast(startMs)
-        return listOf(TranscriptSegment(startMs = startMs, endMs = endMs, text = text))
-    }
+    ): List<TranscriptSegment> = SherpaTokenSegmenter.segment(
+        fallbackText = text,
+        tokens = tokens.asList(),
+        timestampsSeconds = timestamps.asList(),
+    )
 
     private fun findFile(dir: File, names: List<String>): File? {
         for (name in names) {

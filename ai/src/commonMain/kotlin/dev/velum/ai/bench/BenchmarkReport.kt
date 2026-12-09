@@ -29,6 +29,8 @@ data class BenchResult(
     val runtime: String = "",
     val timeBoundary: String = "",
     val rtfUnit: String = "ratio_elapsed_over_source_duration",
+    val modelArtifactSha256: String = "",
+    val nativeRuntimeVersion: String = "",
 ) {
     /** Real-time factor: elapsed time divided by source audio duration. Serialized into the report. */
     val rtf: Double = rtf(elapsedMs, inputDurationMs)

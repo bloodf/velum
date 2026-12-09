@@ -64,7 +64,7 @@ sqldelight {
     databases {
         create("VelumDatabase") {
             packageName.set("dev.velum.core.db")
-            // Schema version is 6 (Velum.sq + migrations/1.sqm .. 5.sqm). Next change needs migrations/6.sqm.
+            // Schema version is 7 (Velum.sq + migrations/1.sqm .. 6.sqm). Next change needs migrations/7.sqm.
             // See src/commonMain/sqldelight/dev/velum/core/db/migrations/README.md
             migrationOutputDirectory.set(layout.buildDirectory.dir("generated/sqldelight/migrations"))
             verifyMigrations.set(true)

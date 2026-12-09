@@ -1,0 +1,3 @@
+-- Index speaker and summary_version lookups by recording_id.
+CREATE INDEX IF NOT EXISTS speaker_recording_id ON speaker(recording_id);
+CREATE INDEX IF NOT EXISTS summary_version_recording_id ON summary_version(recording_id);

@@ -88,7 +88,7 @@ Bob: ok', '## Sprint planning
             0,
         )
 
-        VelumDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 6)
+        VelumDatabase.Schema.migrate(driver, oldVersion = 1, newVersion = 7)
         // Mark seed current so maybeSeed does not wipe/replace library rows under test.
         driver.execute(
             null,
@@ -129,8 +129,22 @@ Bob: ok', '## Sprint planning
         val glossary = db.velumQueries.selectGlossary().executeAsList()
         assertTrue(glossary.any { it.term == "Velum" })
 
-        assertEquals(6, VelumDatabase.Schema.version)
+        assertEquals(7, VelumDatabase.Schema.version)
         assertEquals("rec-v1", repo.findDeviceSessionRecording(42, "SN-OLD")?.id)
+        val indexes = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT name FROM sqlite_master WHERE type = 'index'",
+            mapper = { cursor ->
+                val names = mutableSetOf<String>()
+                while (cursor.next().value) {
+                    cursor.getString(0)?.let { names += it }
+                }
+                app.cash.sqldelight.db.QueryResult.Value(names)
+            },
+            parameters = 0,
+        ).value
+        assertTrue("speaker_recording_id" in indexes, "6.sqm must create speaker_recording_id index")
+        assertTrue("summary_version_recording_id" in indexes, "6.sqm must create summary_version_recording_id index")
     }
 
     companion object {

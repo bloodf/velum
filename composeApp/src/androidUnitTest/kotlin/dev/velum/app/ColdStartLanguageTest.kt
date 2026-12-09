@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.velum.ai.pipeline.AiRuntimeHolder
 import dev.velum.ai.pipeline.RecordingProcessWorker
 import dev.velum.ai.pipeline.forgetCachedAppLanguageHint
+import dev.velum.ai.pipeline.inAppLanguage
 import dev.velum.ai.pipeline.saveAppLanguageHint
 import dev.velum.app.platform.MicRecordingService
 import dev.velum.app.platform.installAppContext
@@ -125,5 +126,19 @@ class ColdStartLanguageTest {
             override fun getSystemService(name: String): Any = error("synthetic")
         }
         publishNotificationChannels(failing)
+    }
+
+    @Test fun posted_download_notification_uses_in_app_language_over_device_locale() {
+        val settings = SettingsRepository(InMemorySecureStore())
+        runBlocking { settings.load(); settings.setAppLanguage("pt-BR") }
+        AiRuntimeHolder.settings = settings
+        saveAppLanguageHint(context, "pt-BR")
+        forgetCachedAppLanguageHint()
+        val notification = dev.velum.app.platform.DownloadProgressNotifier.deviceSessionNotification(context)
+        assertEquals(
+            context.inAppLanguage().getString(R.string.download_channel_name),
+            notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString(),
+        )
+        assertEquals("Cancelar", notification.actions.firstOrNull()?.title?.toString())
     }
 }
