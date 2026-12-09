@@ -10,6 +10,9 @@ struct iOSApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onOpenURL { url in
+                    IosIncomingShare.shared.receive(url: url.absoluteString)
+                }
         }
     }
 }
