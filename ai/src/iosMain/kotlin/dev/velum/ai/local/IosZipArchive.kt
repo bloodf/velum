@@ -2,6 +2,7 @@
 
 package dev.velum.ai.local
 
+import cnames.structs.archive_entry
 import dev.velum.ai.zip.*
 import kotlinx.cinterop.*
 import platform.Foundation.NSFileManager

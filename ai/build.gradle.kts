@@ -1,3 +1,5 @@
+import java.io.ByteArrayOutputStream
+import java.net.URI
 import java.security.MessageDigest
 
 plugins {
@@ -23,7 +25,7 @@ kotlin {
                 val root = archiveRoot.get().asFile
                 root.mkdirs()
                 val sourceArchive = root.resolve("libarchive-3.8.11.tar.gz")
-                java.net.URI("https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz")
+                URI("https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz")
                     .toURL().openStream().use { input -> sourceArchive.outputStream().use { input.copyTo(it) } }
                 val digest = MessageDigest.getInstance("SHA-256")
                 sourceArchive.inputStream().use { input ->
@@ -45,7 +47,7 @@ kotlin {
                     commandLine("/usr/bin/patch", "-p1", "-i", project.file("src/nativeInterop/libarchive/raw-path.patch").absolutePath)
                 }
                 val sdk = if (target.name == "iosArm64") "iphoneos" else "iphonesimulator"
-                val sdkPath = java.io.ByteArrayOutputStream()
+                val sdkPath = ByteArrayOutputStream()
                 exec { commandLine("xcrun", "--sdk", sdk, "--show-sdk-path"); standardOutput = sdkPath }
                 val sysroot = sdkPath.toString().trim()
                 val arch = if (target.name == "iosX64") "x86_64" else "arm64"
