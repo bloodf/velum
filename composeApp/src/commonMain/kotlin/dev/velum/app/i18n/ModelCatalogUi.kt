@@ -75,13 +75,41 @@ object ModelCatalogUi {
             blurb = "Faster live captions for several Asian and other languages (not Portuguese). ~247 MB.",
             languages = "ar, en, id, ja, ru, th, vi, zh",
         ),
+        "gemma-4-e4b-gpu" to ModelUiCopy(
+            blurb = "Flagship on-device summaries tuned for latest iPhone and Galaxy phones. ~3.3 GB.",
+            languages = "35+ tuned languages",
+        ),
         "gemma-4-e4b" to ModelUiCopy(
             blurb = "On-device summaries and Ask AI — higher quality. ~3.6 GB.",
+            languages = "35+ tuned languages",
+        ),
+        "phi-4-mini-instruct" to ModelUiCopy(
+            blurb = "Crisp structured meeting notes and reasoning for flagship phones. ~3.9 GB.",
+            languages = "23+ languages (en, pt, es, fr, de, …)",
+        ),
+        "qwen3-4b" to ModelUiCopy(
+            blurb = "High-accuracy multilingual summaries and reasoning in a compact download. ~2.3 GB.",
+            languages = "100+ languages (pt, en, es, zh, ja, …)",
+        ),
+        "gemma-4-e2b-gpu" to ModelUiCopy(
+            blurb = "Fast accelerated daily summaries for modern iPhone and Galaxy phones. ~2.3 GB.",
             languages = "35+ tuned languages",
         ),
         "gemma-4-e2b" to ModelUiCopy(
             blurb = "On-device summaries and Ask AI — lighter download. ~2.5 GB.",
             languages = "35+ tuned languages",
+        ),
+        "deepseek-r1-qwen-1.5b" to ModelUiCopy(
+            blurb = "Compact step-by-step reasoning for Ask AI and complex meeting notes. ~1.8 GB.",
+            languages = "Multilingual (en, zh, pt, es, …)",
+        ),
+        "qwen3-1.7b" to ModelUiCopy(
+            blurb = "Fast, lightweight multilingual summaries on any modern phone. ~1.7 GB.",
+            languages = "100+ languages",
+        ),
+        "qwen2.5-1.5b-instruct" to ModelUiCopy(
+            blurb = "Smallest on-device summary option for quick offline notes. ~1.6 GB.",
+            languages = "29+ languages",
         ),
     )
 
@@ -134,13 +162,41 @@ object ModelCatalogUi {
             blurb = "Legendas ao vivo para vários idiomas asiáticos e outros (sem português). ~247 MB.",
             languages = "ar, en, id, ja, ru, th, vi, zh",
         ),
+        "gemma-4-e4b-gpu" to ModelUiCopy(
+            blurb = "Resumos de alta qualidade otimizados para iPhone e Galaxy recentes. ~3,3 GB.",
+            languages = "35+ idiomas ajustados",
+        ),
         "gemma-4-e4b" to ModelUiCopy(
             blurb = "Resumos e Perguntar à IA no aparelho — maior qualidade. ~3,6 GB.",
+            languages = "35+ idiomas ajustados",
+        ),
+        "phi-4-mini-instruct" to ModelUiCopy(
+            blurb = "Notas estruturadas e raciocínio forte para celulares topo de linha. ~3,9 GB.",
+            languages = "23+ idiomas (en, pt, es, fr, de, …)",
+        ),
+        "qwen3-4b" to ModelUiCopy(
+            blurb = "Alta precisão multilíngue e raciocínio em um download compacto. ~2,3 GB.",
+            languages = "100+ idiomas (pt, en, es, zh, ja, …)",
+        ),
+        "gemma-4-e2b-gpu" to ModelUiCopy(
+            blurb = "Resumos diários rápidos para iPhone e Galaxy modernos. ~2,3 GB.",
             languages = "35+ idiomas ajustados",
         ),
         "gemma-4-e2b" to ModelUiCopy(
             blurb = "Resumos e Perguntar à IA no aparelho — download mais leve. ~2,5 GB.",
             languages = "35+ idiomas ajustados",
+        ),
+        "deepseek-r1-qwen-1.5b" to ModelUiCopy(
+            blurb = "Raciocínio passo a passo compacto para Perguntar à IA e reuniões complexas. ~1,8 GB.",
+            languages = "Multilíngue (en, zh, pt, es, …)",
+        ),
+        "qwen3-1.7b" to ModelUiCopy(
+            blurb = "Resumos multilíngues rápidos e leves em qualquer celular moderno. ~1,7 GB.",
+            languages = "100+ idiomas",
+        ),
+        "qwen2.5-1.5b-instruct" to ModelUiCopy(
+            blurb = "Menor opção de resumo offline para notas rápidas no aparelho. ~1,6 GB.",
+            languages = "29+ idiomas",
         ),
     )
 

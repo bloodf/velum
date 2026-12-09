@@ -1,25 +1,41 @@
 package dev.velum.app.ui.motion
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
 import dev.velum.app.platform.reduceMotionPreferred
+import kotlinx.coroutines.delay
 
 /**
  * Motion tokens translated from Emil Kowalski / Appllama mobile craft for Compose.
@@ -108,4 +124,111 @@ fun Modifier.pressableScale(
             scaleX = scale
             scaleY = scale
         }
+}
+
+/**
+ * Crisp staggered entrance (fade + subtle 8dp vertical settle) capped at 5 items so lists feel snappy.
+ * Instant when [Motion.reduceMotion] is true.
+ */
+@Composable
+fun StaggeredReveal(
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val reduce = Motion.reduceMotion()
+    val progress = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(reduce) {
+        if (reduce) {
+            progress.snapTo(1f)
+        } else {
+            val staggerMs = (index.coerceIn(0, 5) * 28L)
+            if (staggerMs > 0L) delay(staggerMs)
+            progress.animateTo(1f, tween(Motion.OverlayMs, easing = Motion.EaseOut))
+        }
+    }
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = progress.value
+            translationY = (1f - progress.value) * 18f
+        },
+    ) {
+        content()
+    }
+}
+
+/**
+ * Breathing live-activity dot for active recording, processing, or model downloads.
+ * Renders as a calm static dot when [Motion.reduceMotion] is true.
+ */
+@Composable
+fun PulsingStatusDot(
+    color: Color,
+    size: Dp = 8.dp,
+    modifier: Modifier = Modifier,
+) {
+    val reduce = Motion.reduceMotion()
+    if (reduce) {
+        Box(modifier = modifier.size(size).clip(CircleShape).background(color))
+        return
+    }
+    val infinite = rememberInfiniteTransition(label = "pulseDot")
+    val alpha by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.32f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = Motion.EaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulseAlpha",
+    )
+    val scale by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = Motion.EaseInOut),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulseScale",
+    )
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+/** Subtle tonal shimmer block for loading states; static when [Motion.reduceMotion] is true. */
+@Composable
+fun ShimmerBox(
+    baseColor: Color,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 10.dp,
+) {
+    val reduce = Motion.reduceMotion()
+    val alpha = if (reduce) {
+        0.55f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "shimmer")
+        infinite.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.85f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(850, easing = Motion.EaseInOut),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "shimmerAlpha",
+        ).value
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(baseColor.copy(alpha = alpha)),
+    )
 }

@@ -26,7 +26,17 @@ const val DEFAULT_LOCAL_EMBEDDING_MODEL_ID = "3dspeaker-eres2net-base"
 const val DEFAULT_LOCAL_LLM_MODEL_ID = "gemma-4-e2b"
 
 /** Models the on-device runtime can load, best first. It reads .litertlm or .task, so a GGUF model can't be picked here. */
-private val AUTOMATIC_LOCAL_LLM_MODEL_IDS = listOf("gemma-4-e4b", DEFAULT_LOCAL_LLM_MODEL_ID)
+private val AUTOMATIC_LOCAL_LLM_MODEL_IDS = listOf(
+    "gemma-4-e4b-gpu",
+    "gemma-4-e4b",
+    "phi-4-mini-instruct",
+    "qwen3-4b",
+    "gemma-4-e2b-gpu",
+    DEFAULT_LOCAL_LLM_MODEL_ID,
+    "deepseek-r1-qwen-1.5b",
+    "qwen3-1.7b",
+    "qwen2.5-1.5b-instruct",
+)
 
 /**
  * The one place that decides which local LLM runs (#260). A selected model is used as chosen, and is never

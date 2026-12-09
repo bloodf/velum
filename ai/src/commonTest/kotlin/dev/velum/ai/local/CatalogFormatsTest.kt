@@ -23,9 +23,26 @@ class CatalogFormatsTest {
         assertFalse(LocalModelFormats.isLoadable(gguf))
     }
 
-    @Test fun catalog_still_has_the_gemma_llms() {
-        val llms = DefaultLocalCatalog.filter { it.kind == LocalModelKind.Llm }.map { it.id }
-        assertEquals(listOf("gemma-4-e4b", "gemma-4-e2b"), llms)
+    @Test fun catalog_has_verified_flagship_mobile_llms() {
+        val llms = DefaultLocalCatalog.filter { it.kind == LocalModelKind.Llm }
+        assertEquals(
+            listOf(
+                "gemma-4-e4b-gpu",
+                "gemma-4-e4b",
+                "phi-4-mini-instruct",
+                "qwen3-4b",
+                "gemma-4-e2b-gpu",
+                "gemma-4-e2b",
+                "deepseek-r1-qwen-1.5b",
+                "qwen3-1.7b",
+                "qwen2.5-1.5b-instruct",
+            ),
+            llms.map { it.id },
+        )
+        for (m in llms) {
+            assertTrue(m.downloadUrl?.startsWith("https://") == true, "${m.id} must use HTTPS")
+            assertEquals(64, m.sha256?.length, "${m.id} must pin 64-char SHA-256")
+        }
     }
 
     @Test fun gguf_bin_and_tflite_are_never_layouts_or_ready_llm_weights() {

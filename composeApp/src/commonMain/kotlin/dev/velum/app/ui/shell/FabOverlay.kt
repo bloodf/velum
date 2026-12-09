@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Mic
@@ -31,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.semantics.Role
@@ -40,7 +43,11 @@ import androidx.compose.ui.unit.sp
 import dev.velum.app.platform.PlatformBackHandler
 import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.ui.motion.Motion
+import dev.velum.app.ui.motion.PulsingStatusDot
 import dev.velum.app.ui.motion.pressableScale
+import dev.velum.app.ui.theme.VelumDivider
+import dev.velum.app.ui.theme.VelumInk
+import dev.velum.app.ui.theme.VelumSurface
 
 @Composable
 fun FabOverlay(
@@ -93,24 +100,33 @@ fun FabOverlay(
                 Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 28.dp)
+                    .padding(horizontal = 20.dp)
                     .padding(bottom = 96.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(VelumSurface)
+                    .border(1.dp, VelumDivider, RoundedCornerShape(20.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
-                    ),
+                    )
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
             ) {
                 FabAction(
-                    Icons.Outlined.Mic,
-                    if (isCapturing) strings.stopRecording else strings.startRecording,
-                    onScrim,
-                    onStartRecording,
+                    icon = Icons.Outlined.Mic,
+                    label = if (isCapturing) strings.stopRecording else strings.startRecording,
+                    tint = VelumInk,
+                    livePulse = isCapturing,
+                    onClick = onStartRecording,
                 )
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = onScrim.copy(alpha = 0.28f), thickness = 0.5.dp)
-                Spacer(Modifier.height(8.dp))
-                FabAction(Icons.Outlined.FileDownload, strings.importAudio, onScrim, onImportAudio)
+                HorizontalDivider(color = VelumDivider, thickness = 0.5.dp)
+                FabAction(
+                    icon = Icons.Outlined.FileDownload,
+                    label = strings.importAudio,
+                    tint = VelumInk,
+                    livePulse = false,
+                    onClick = onImportAudio,
+                )
             }
         }
     }
@@ -121,18 +137,22 @@ private fun FabAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     tint: Color,
+    livePulse: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 52.dp)
             .pressableScale(haptic = true, role = Role.Button, onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
-        Text(label, color = tint, fontWeight = FontWeight.Medium, fontSize = 17.sp)
+        Text(label, color = tint, fontWeight = FontWeight.Medium, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        if (livePulse) {
+            PulsingStatusDot(color = Color(0xFFFF3B30), size = 10.dp)
+        }
     }
 }

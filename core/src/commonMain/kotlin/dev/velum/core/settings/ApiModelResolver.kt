@@ -13,11 +13,33 @@ enum class AiApiTask {
     AutoFlow,
 }
 
+/** Wire protocol mode for an AI API endpoint profile (works with official & custom endpoints). */
+@Serializable
+enum class ApiProtocolMode {
+    /** OpenAI-compatible (`/v1/models`, `/v1/chat/completions`, `/v1/audio/transcriptions`, `Authorization: Bearer`). */
+    OpenAiCompatible,
+
+    /** Anthropic-compatible (`/v1/models`, `/v1/messages`, `x-api-key` + `anthropic-version: 2023-06-01`). */
+    AnthropicCompatible,
+}
+
+enum class ApiProviderPreset(
+    val defaultName: String,
+    val defaultBaseUrl: String,
+    val protocol: ApiProtocolMode,
+) {
+    OpenAi("OpenAI", "https://api.openai.com/v1", ApiProtocolMode.OpenAiCompatible),
+    Anthropic("Anthropic", "https://api.anthropic.com/v1", ApiProtocolMode.AnthropicCompatible),
+    CustomOpenAi("Custom OpenAI", "https://api.openai.com/v1", ApiProtocolMode.OpenAiCompatible),
+    CustomAnthropic("Custom Anthropic", "https://api.anthropic.com/v1", ApiProtocolMode.AnthropicCompatible),
+}
+
 @Serializable
 data class ApiEndpointProfile(
     val id: String,
     val name: String,
     val baseUrl: String,
+    val protocol: ApiProtocolMode = ApiProtocolMode.OpenAiCompatible,
 )
 
 @Serializable
@@ -39,6 +61,7 @@ data class ResolvedApiModel(
     val modelId: String,
     val usedFallback: Boolean,
     val fallbackMessage: String? = null,
+    val protocol: ApiProtocolMode = ApiProtocolMode.OpenAiCompatible,
 )
 
 /**
@@ -102,16 +125,22 @@ object ApiModelResolver {
             }
         }
 
-        var modelId = modelIdRaw ?: hardModel
-        if (modelId.isEmpty() && hardModel.isNotEmpty()) {
-            modelId = hardModel
+        val effectiveHardModel = if (profile.protocol == ApiProtocolMode.AnthropicCompatible && task != AiApiTask.Transcription && task != AiApiTask.Diarization) {
+            ANTHROPIC_DEFAULT_CHAT_MODEL
+        } else {
+            hardModel
+        }
+
+        var modelId = modelIdRaw ?: effectiveHardModel
+        if (modelId.isEmpty() && effectiveHardModel.isNotEmpty()) {
+            modelId = effectiveHardModel
         }
 
         val cached = cachedModelIdsByProfile[profile.id].orEmpty()
         if (cached.isNotEmpty() && modelId.isNotEmpty() && modelId !in cached) {
             usedFallback = true
             val replacement = when {
-                hardModel.isNotEmpty() && hardModel in cached -> hardModel
+                effectiveHardModel.isNotEmpty() && effectiveHardModel in cached -> effectiveHardModel
                 else -> cached.first()
             }
             fallbackMessage =
@@ -120,7 +149,7 @@ object ApiModelResolver {
         } else if (cached.isNotEmpty() && modelId.isEmpty()) {
             usedFallback = true
             modelId = when {
-                hardModel.isNotEmpty() && hardModel in cached -> hardModel
+                effectiveHardModel.isNotEmpty() && effectiveHardModel in cached -> effectiveHardModel
                 else -> cached.first()
             }
             fallbackMessage =
@@ -134,6 +163,9 @@ object ApiModelResolver {
             modelId = modelId,
             usedFallback = usedFallback,
             fallbackMessage = fallbackMessage,
+            protocol = profile.protocol,
         )
     }
+
+    const val ANTHROPIC_DEFAULT_CHAT_MODEL: String = "claude-sonnet-4-5"
 }

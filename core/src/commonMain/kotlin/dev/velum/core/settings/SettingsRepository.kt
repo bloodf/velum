@@ -153,11 +153,13 @@ class SettingsRepository(
     suspend fun setBaseUrl(url: String) {
         val normalized = AiBaseUrl.normalizeAndValidate(url)
         val profileId = defaultOrActiveProfileId()
+        val existing = _settings.value.profiles.firstOrNull { it.id == profileId }
         upsertProfile(
             ApiEndpointProfile(
                 id = profileId,
-                name = profileName(profileId),
+                name = existing?.name ?: profileName(profileId),
                 baseUrl = normalized,
+                protocol = existing?.protocol ?: ApiProtocolMode.OpenAiCompatible,
             ),
         )
         // Legacy mirror for default profile.
@@ -197,12 +199,21 @@ class SettingsRepository(
         return null
     }
 
-    suspend fun createProfile(): ApiEndpointProfile = profileMutex.withLock {
+    suspend fun createProfile(preset: ApiProviderPreset? = null): ApiEndpointProfile = profileMutex.withLock {
         val profiles = _settings.value.profiles
         var number = profiles.size + 1
         while (profiles.any { it.id == "profile-$number" }) number++
         val id = "profile-$number"
-        val profile = ApiEndpointProfile(id = id, name = id, baseUrl = DEFAULT_BASE_URL)
+        val profile = if (preset != null) {
+            ApiEndpointProfile(
+                id = id,
+                name = preset.defaultName,
+                baseUrl = preset.defaultBaseUrl,
+                protocol = preset.protocol,
+            )
+        } else {
+            ApiEndpointProfile(id = id, name = id, baseUrl = DEFAULT_BASE_URL)
+        }
         saveProfile(profile)
         profile
     }

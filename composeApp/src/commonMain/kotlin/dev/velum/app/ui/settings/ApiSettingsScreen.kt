@@ -1,5 +1,7 @@
 package dev.velum.app.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +10,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,9 +50,12 @@ import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.i18n.countText
 import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.ChevronRow
+import dev.velum.app.ui.components.ModePill
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.components.SectionLabel
+import dev.velum.app.ui.motion.Motion
+import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumBlack
 import dev.velum.app.ui.theme.VelumDivider
@@ -61,10 +68,13 @@ import dev.velum.core.model.AiModelInfo
 import dev.velum.core.settings.AiApiTask
 import dev.velum.core.settings.ApiEndpointProfile
 import dev.velum.core.settings.ApiModelResolver
+import dev.velum.core.settings.ApiProtocolMode
+import dev.velum.core.settings.ApiProviderPreset
 import dev.velum.core.settings.SettingsRepository
 import dev.velum.core.settings.TaskModelBinding
 
-/** OpenAI-compatible BYO API — no account / login / cloud membership. */
+/** OpenAI-compatible & Anthropic-compatible BYO APIs (official + custom endpoints) — no Velum account. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ApiSettingsScreen(
     container: AppContainer,
@@ -109,6 +119,9 @@ fun ApiSettingsScreen(
     var profileName by remember(selectedProfile.id, selectedProfile.name) {
         mutableStateOf(selectedProfile.name)
     }
+    var protocol by remember(selectedProfile.id, selectedProfile.protocol) {
+        mutableStateOf(selectedProfile.protocol)
+    }
     var apiKey by remember(selectedProfile.id) { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var modelQuery by remember { mutableStateOf("") }
@@ -150,13 +163,19 @@ fun ApiSettingsScreen(
             SectionLabel(strings.settingsUi.endpointProfiles)
             profiles.forEach { profile ->
                 val selected = profile.id == selectedProfileId
+                val cardBorder by animateColorAsState(
+                    targetValue = if (selected) VelumBlack else VelumDivider,
+                    animationSpec = Motion.tweenOut(Motion.ToggleMs),
+                    label = "profileBorder",
+                )
+                val protocolBadge = if (profile.protocol == ApiProtocolMode.AnthropicCompatible) "Anthropic API" else "OpenAI API"
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(if (selected) VelumSurface else VelumBg)
-                        .border(1.dp, if (selected) VelumBlack else VelumDivider, RoundedCornerShape(10.dp))
+                        .border(if (selected) 1.5.dp else 1.dp, cardBorder, RoundedCornerShape(12.dp))
                         .clickable {
                             selectedProfileId = profile.id
                             viewModel.setActiveProfile(profile.id)
@@ -165,13 +184,45 @@ fun ApiSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(profile.name, fontWeight = FontWeight.Medium, color = VelumInk, fontSize = 14.sp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(profile.name, fontWeight = FontWeight.Medium, color = VelumInk, fontSize = 14.sp)
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(VelumAccentSubtle)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(protocolBadge, color = VelumInkSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
                         Text(profile.baseUrl, color = VelumInkSecondary, fontSize = 12.sp)
                     }
                     if (selected) {
                         Icon(Icons.Outlined.Check, contentDescription = null, tint = VelumInk, modifier = Modifier.size(18.dp))
                     }
                 }
+            }
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ModePill("+ OpenAI", selected = false, onClick = {
+                    viewModel.createProfile(ApiProviderPreset.OpenAi) { id -> selectedProfileId = id }
+                })
+                ModePill("+ Anthropic", selected = false, onClick = {
+                    viewModel.createProfile(ApiProviderPreset.Anthropic) { id -> selectedProfileId = id }
+                })
+                ModePill("+ Custom OpenAI", selected = false, onClick = {
+                    viewModel.createProfile(ApiProviderPreset.CustomOpenAi) { id -> selectedProfileId = id }
+                })
+                ModePill("+ Custom Anthropic", selected = false, onClick = {
+                    viewModel.createProfile(ApiProviderPreset.CustomAnthropic) { id -> selectedProfileId = id }
+                })
             }
             Spacer(Modifier.height(8.dp))
             BlackButton(
@@ -199,12 +250,34 @@ fun ApiSettingsScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
             )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ModePill(
+                    label = "OpenAI mode",
+                    selected = protocol == ApiProtocolMode.OpenAiCompatible,
+                    onClick = { protocol = ApiProtocolMode.OpenAiCompatible },
+                    modifier = Modifier.weight(1f),
+                )
+                ModePill(
+                    label = "Anthropic mode",
+                    selected = protocol == ApiProtocolMode.AnthropicCompatible,
+                    onClick = { protocol = ApiProtocolMode.AnthropicCompatible },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Spacer(Modifier.height(8.dp))
             BlackButton(
                 strings.save,
                 {
                     viewModel.upsertProfile(
-                        selectedProfile.copy(name = profileName.trim().ifBlank { selectedProfile.id }, baseUrl = baseUrl),
+                        selectedProfile.copy(
+                            name = profileName.trim().ifBlank { selectedProfile.id },
+                            baseUrl = baseUrl,
+                            protocol = protocol,
+                        ),
                     )
                 },
                 Modifier.padding(horizontal = 20.dp),

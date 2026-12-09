@@ -77,6 +77,7 @@ import dev.velum.app.ui.components.DisplayTitle
 import dev.velum.app.ui.components.EmptyState
 import dev.velum.app.ui.components.SearchSheet
 import dev.velum.app.ui.components.ThinDivider
+import dev.velum.app.ui.motion.PulsingStatusDot
 import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
@@ -327,6 +328,7 @@ fun FilesScreen(
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(visible, key = { it.id }) { rec ->
+                        Box(Modifier.animateItem()) {
                         RecordingRow(
                             rec = rec,
                             selected = rec.id == selectedRecordingId,
@@ -349,6 +351,7 @@ fun FilesScreen(
                                 if (selectionMode) toggleSelected(rec.id) else enterSelection(rec.id)
                             },
                         )
+                        }
                     }
                 }
             }
@@ -593,14 +596,26 @@ private fun RecordingRow(
             Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(
-                text = titleAnnotated,
-                color = VelumInk,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (rec.status == "recording" || rec.status == "processing" || rec.status == "queued") {
+                    PulsingStatusDot(
+                        color = if (rec.status == "recording") androidx.compose.ui.graphics.Color(0xFFFF3B30) else VelumInk,
+                        size = 8.dp,
+                    )
+                }
+                Text(
+                    text = titleAnnotated,
+                    color = VelumInk,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

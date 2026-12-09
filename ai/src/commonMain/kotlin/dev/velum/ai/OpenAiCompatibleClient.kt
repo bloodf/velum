@@ -3,12 +3,14 @@ package dev.velum.ai
 import dev.velum.ai.audio.PcmWav
 import dev.velum.core.model.AiModelInfo
 import dev.velum.core.settings.AiBaseUrl
+import dev.velum.core.settings.ApiProtocolMode
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -27,10 +29,23 @@ class OpenAiCompatibleClient(
     private val httpClient: HttpClient,
     private val json: Json = defaultJson,
 ) {
-    suspend fun listModels(baseUrl: String, apiKey: String): List<AiModelInfo> {
-        val url = joinUrl(baseUrl, "models")
+    suspend fun listModels(
+        baseUrl: String,
+        apiKey: String,
+        protocol: ApiProtocolMode = ApiProtocolMode.OpenAiCompatible,
+    ): List<AiModelInfo> {
+        val url = when (protocol) {
+            ApiProtocolMode.OpenAiCompatible -> joinUrl(baseUrl, "models")
+            ApiProtocolMode.AnthropicCompatible -> joinUrl(baseUrl, "models") + "?limit=100"
+        }
         val response = httpClient.get(url) {
-            bearerAuth(apiKey)
+            when (protocol) {
+                ApiProtocolMode.OpenAiCompatible -> bearerAuth(apiKey)
+                ApiProtocolMode.AnthropicCompatible -> {
+                    header("x-api-key", apiKey)
+                    header("anthropic-version", ANTHROPIC_API_VERSION)
+                }
+            }
         }
         if (!response.status.isSuccess()) {
             throw AiApiException(
@@ -39,8 +54,14 @@ class OpenAiCompatibleClient(
             )
         }
         val body = response.body<ModelsResponse>()
-        return body.data.map { AiModelInfo(id = it.id, ownedBy = it.ownedBy) }
-            .sortedBy { it.id }
+        return body.data.map { dto ->
+            AiModelInfo(
+                id = dto.id,
+                ownedBy = dto.displayName?.takeIf { it.isNotBlank() }
+                    ?: dto.ownedBy?.takeIf { it.isNotBlank() }
+                    ?: if (protocol == ApiProtocolMode.AnthropicCompatible) "anthropic" else null,
+            )
+        }.sortedBy { it.id }
     }
 
     suspend fun transcribe(
@@ -95,7 +116,11 @@ class OpenAiCompatibleClient(
         model: String,
         messages: List<ChatMessage>,
         temperature: Double? = 0.3,
+        protocol: ApiProtocolMode = ApiProtocolMode.OpenAiCompatible,
     ): String {
+        if (protocol == ApiProtocolMode.AnthropicCompatible) {
+            return anthropicMessagesCompletion(baseUrl, apiKey, model, messages, temperature)
+        }
         val url = joinUrl(baseUrl, "chat/completions")
         suspend fun post(temperature: Double?): HttpResponse = httpClient.post(url) {
             bearerAuth(apiKey)
@@ -127,11 +152,59 @@ class OpenAiCompatibleClient(
         return content
     }
 
+    private suspend fun anthropicMessagesCompletion(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        messages: List<ChatMessage>,
+        temperature: Double?,
+    ): String {
+        val url = joinUrl(baseUrl, "messages")
+        val systemText = messages.filter { it.role == "system" }
+            .joinToString("\n\n") { it.content }
+            .takeIf { it.isNotBlank() }
+        val nonSystem = messages.filter { it.role != "system" }
+            .ifEmpty { listOf(ChatMessage(role = "user", content = "")) }
+        suspend fun post(temp: Double?): HttpResponse = httpClient.post(url) {
+            header("x-api-key", apiKey)
+            header("anthropic-version", ANTHROPIC_API_VERSION)
+            contentType(ContentType.Application.Json)
+            setBody(
+                AnthropicMessagesRequest(
+                    model = model,
+                    maxTokens = 4096,
+                    system = systemText,
+                    messages = nonSystem,
+                    temperature = temp,
+                ),
+            )
+        }
+        var response = post(temperature)
+        if (temperature != null && response.status == HttpStatusCode.BadRequest && mentionsTemperature(response)) {
+            response = post(null)
+        }
+        if (!response.status.isSuccess()) {
+            throw AiApiException(
+                status = response.status.value,
+                message = ApiErrorSanitizer.httpFailure("POST /messages", response.status.value),
+            )
+        }
+        val body = response.body<AnthropicMessagesResponse>()
+        val content = body.content
+            .filter { it.type == "text" && !it.text.isNullOrBlank() }
+            .joinToString("\n") { it.text.orEmpty() }
+            .trim()
+        if (content.isBlank()) throw AiApiException(response.status.value, EMPTY_CHAT_COMPLETION_MESSAGE)
+        return content
+    }
+
     /** Only checks the error body for the parameter name; the body itself is never surfaced or logged. */
     private suspend fun mentionsTemperature(response: HttpResponse): Boolean =
         runCatching { response.bodyAsText() }.getOrDefault("").contains("temperature", ignoreCase = true)
 
     companion object {
+        const val ANTHROPIC_API_VERSION = "2023-06-01"
+
         val defaultJson = Json {
             ignoreUnknownKeys = true
             isLenient = true
@@ -173,6 +246,7 @@ private data class ModelsResponse(val data: List<ModelDto> = emptyList())
 private data class ModelDto(
     val id: String,
     @SerialName("owned_by") val ownedBy: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
 )
 
 @Serializable
@@ -195,4 +269,24 @@ private data class ChatCompletionResponse(
 
     @Serializable
     data class ResponseMessage(val role: String? = null, val content: String? = null)
+}
+
+@Serializable
+private data class AnthropicMessagesRequest(
+    val model: String,
+    @SerialName("max_tokens") val maxTokens: Int,
+    val system: String? = null,
+    val messages: List<ChatMessage>,
+    val temperature: Double? = null,
+)
+
+@Serializable
+private data class AnthropicMessagesResponse(
+    val content: List<ContentBlock> = emptyList(),
+) {
+    @Serializable
+    data class ContentBlock(
+        val type: String = "",
+        val text: String? = null,
+    )
 }

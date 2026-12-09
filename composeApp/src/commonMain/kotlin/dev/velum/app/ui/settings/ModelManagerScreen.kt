@@ -1,9 +1,15 @@
 package dev.velum.app.ui.settings
 
 import dev.velum.ai.local.LocalModelErrors
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +52,11 @@ import dev.velum.app.platform.DownloadProgressNotifier
 import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
+import dev.velum.app.ui.motion.Motion
+import dev.velum.app.ui.motion.PulsingStatusDot
+import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumBg
+import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumSurface
@@ -183,6 +193,7 @@ fun ModelManagerScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelCard(
     state: LocalModelState,
@@ -193,6 +204,7 @@ private fun ModelCard(
 ) {
     val strings = LocalStrings.current
     val copy = ModelCatalogUi.copyFor(strings.localeTag, state.spec.id)
+    val badges = modelBadges(state.spec.id)
     val statusLabel = when (state.status) {
         LocalModelStatus.Ready -> strings.modelReady
         LocalModelStatus.Downloading -> strings.modelDownloading
@@ -203,8 +215,9 @@ private fun ModelCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(VelumSurface)
+            .border(1.dp, VelumDivider, RoundedCornerShape(16.dp))
             .padding(16.dp),
     ) {
         Text(
@@ -221,6 +234,24 @@ private fun ModelCard(
             color = VelumInkSecondary,
             fontSize = 12.sp,
         )
+        if (badges.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                badges.forEach { tag ->
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(VelumAccentSubtle)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(tag, color = VelumInk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(copy.blurb, color = VelumInk, fontSize = 13.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(6.dp))
@@ -233,17 +264,32 @@ private fun ModelCard(
             Text(copy.languages, color = VelumInkSecondary, fontSize = 12.sp)
         }
         Spacer(Modifier.height(8.dp))
-        Text(statusLabel, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = VelumInk)
+        AnimatedContent(targetState = statusLabel, label = "modelStatus") { label ->
+            Row(
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (state.status == LocalModelStatus.Downloading) {
+                    PulsingStatusDot(color = VelumInk, size = 7.dp)
+                }
+                Text(label, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = VelumInk)
+            }
+        }
         state.error?.takeIf { !queued }?.let { raw ->
             val err = modelErrorText(raw, strings)
             Spacer(Modifier.height(4.dp))
             Text(err, color = VelumInkSecondary, fontSize = 12.sp, lineHeight = 16.sp)
         }
         if (state.status == LocalModelStatus.Downloading) {
+            val animatedProgress by animateFloatAsState(
+                targetValue = state.progress.coerceIn(0f, 1f),
+                animationSpec = Motion.tweenOut(Motion.ToggleMs),
+                label = "modelProgress",
+            )
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
-                progress = { state.progress },
-                modifier = Modifier.fillMaxWidth().height(4.dp),
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -276,6 +322,19 @@ private fun ModelCard(
             }
         }
     }
+}
+
+private fun modelBadges(modelId: String): List<String> = when (modelId) {
+    "gemma-4-e4b-gpu" -> listOf("Flagship", "GPU", "iPhone & Galaxy")
+    "gemma-4-e4b" -> listOf("Flagship", "High Quality")
+    "phi-4-mini-instruct" -> listOf("Flagship", "Structured Notes", "4K")
+    "qwen3-4b" -> listOf("Flagship", "Multilingual", "Compact")
+    "gemma-4-e2b-gpu" -> listOf("GPU", "Fast")
+    "gemma-4-e2b" -> listOf("Balanced")
+    "deepseek-r1-qwen-1.5b" -> listOf("Reasoning", "4K")
+    "qwen3-1.7b" -> listOf("Fast", "Multilingual")
+    "qwen2.5-1.5b-instruct" -> listOf("Compact", "4K")
+    else -> emptyList()
 }
 
 private fun kindLabel(kind: LocalModelKind, strings: Strings): String = when (kind) {

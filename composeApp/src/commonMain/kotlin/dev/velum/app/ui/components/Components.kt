@@ -1,11 +1,13 @@
 package dev.velum.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +27,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
+import dev.velum.app.ui.motion.Motion
+import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumAiCyan
 import dev.velum.app.ui.theme.VelumAiPurple
 import dev.velum.app.ui.theme.VelumBlack
@@ -62,8 +67,16 @@ fun BlackButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val fill = if (enabled) VelumBlack else VelumDisabledFill
-    val label = if (enabled) VelumOnBlack else VelumOnDisabled
+    val fill by animateColorAsState(
+        targetValue = if (enabled) VelumBlack else VelumDisabledFill,
+        animationSpec = Motion.tweenOut(Motion.ToggleMs),
+        label = "blackButtonFill",
+    )
+    val label by animateColorAsState(
+        targetValue = if (enabled) VelumOnBlack else VelumOnDisabled,
+        animationSpec = Motion.tweenOut(Motion.ToggleMs),
+        label = "blackButtonLabel",
+    )
     val haptics = LocalHaptics.current
     // Plain clickable + clearAndSetSemantics — pressableScale's trailing
     // graphicsLayer splits the a11y node under R8 so Skip/hub rows vanish
@@ -72,7 +85,7 @@ fun BlackButton(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(fill)
             .clickable(
                 enabled = enabled,
@@ -109,6 +122,11 @@ fun OutlineButton(
     selected: Boolean? = null,
 ) {
     val haptics = LocalHaptics.current
+    val borderColor by animateColorAsState(
+        targetValue = if (selected == true) VelumInk else VelumDivider,
+        animationSpec = Motion.tweenOut(Motion.ToggleMs),
+        label = "outlineBorder",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -116,7 +134,7 @@ fun OutlineButton(
             .clip(RoundedCornerShape(12.dp))
             .border(
                 if (selected == true) 2.dp else 1.dp,
-                if (selected == true) VelumInk else VelumDivider,
+                borderColor,
                 RoundedCornerShape(12.dp),
             )
             .background(VelumSurface)
@@ -157,6 +175,71 @@ fun OutlineButton(
             color = if (enabled) VelumInk else VelumInkSecondary,
             fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
+        )
+    }
+}
+
+/** Elevated editorial card container with subtle hairline border. */
+@Composable
+fun VelumCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(VelumSurface)
+            .border(1.dp, VelumDivider, RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        content = content,
+    )
+}
+
+/** Smoothly animated selectable pill (a11y-safe: no trailing graphicsLayer after clickable). */
+@Composable
+fun ModePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) VelumBlack else VelumAccentSubtle,
+        animationSpec = Motion.tweenOut(Motion.ToggleMs),
+        label = "modePillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) VelumOnBlack else VelumInk,
+        animationSpec = Motion.tweenOut(Motion.ToggleMs),
+        label = "modePillFg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) VelumBlack else VelumDivider,
+        animationSpec = Motion.tweenOut(Motion.ToggleMs),
+        label = "modePillBorder",
+    )
+    val haptics = LocalHaptics.current
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(20.dp))
+            .clickable(role = Role.RadioButton) {
+                haptics.perform(HapticKind.Selection)
+                onClick()
+            }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

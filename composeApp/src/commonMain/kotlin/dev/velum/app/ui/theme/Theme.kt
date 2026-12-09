@@ -39,6 +39,10 @@ data class VelumColors(
     val onWarningContainer: Color,
     val aiPurple: Color,
     val aiCyan: Color,
+    /** Elevated card/pill surface subtle tint. */
+    val surfaceElevated: Color = surface,
+    /** Tonal pill fill for active badges/protocol chips. */
+    val accentSubtle: Color = surfaceVariant,
 )
 
 /** Light palette. Secondary ink ≥4.5:1 on white (#6C6C70 ≈ 5.3:1). */
@@ -57,6 +61,8 @@ val LightVelumColors = VelumColors(
     onWarningContainer = Color(0xFF9A3412),
     aiPurple = Color(0xFF8B5CF6),
     aiCyan = Color(0xFF22D3EE),
+    surfaceElevated = Color(0xFFFFFFFF),
+    accentSubtle = Color(0xFFEEEEF3),
 )
 
 /** Dark surfaces: charcoal, not purple glow. Secondary ≥4.5:1 on #121212. */
@@ -75,6 +81,8 @@ val DarkVelumColors = VelumColors(
     onWarningContainer = Color(0xFFFFB74A),
     aiPurple = Color(0xFFA78BFA),
     aiCyan = Color(0xFF67E8F9),
+    surfaceElevated = Color(0xFF242426),
+    accentSubtle = Color(0xFF2C2C30),
 )
 
 val LocalVelumColors = staticCompositionLocalOf { LightVelumColors }
@@ -103,6 +111,8 @@ val VelumWarningContainer: Color get() = VelumTokenBridge.current.warningContain
 val VelumOnWarningContainer: Color get() = VelumTokenBridge.current.onWarningContainer
 val VelumAiPurple: Color get() = VelumTokenBridge.current.aiPurple
 val VelumAiCyan: Color get() = VelumTokenBridge.current.aiCyan
+val VelumSurfaceElevated: Color get() = VelumTokenBridge.current.surfaceElevated
+val VelumAccentSubtle: Color get() = VelumTokenBridge.current.accentSubtle
 
 @Composable
 @ReadOnlyComposable
@@ -155,17 +165,18 @@ private val darkScheme = darkColorScheme(
 private fun typographyFor(c: VelumColors) = Typography(
     displayLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Thin,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.5).sp,
+        fontWeight = FontWeight.Light,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.6).sp,
         color = c.ink,
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Thin,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontWeight = FontWeight.Light,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,

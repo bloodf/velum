@@ -9,6 +9,7 @@ import dev.velum.core.model.AiProviderSettings
 import dev.velum.core.settings.AiApiTask
 import dev.velum.core.settings.ApiEndpointProfile
 import dev.velum.core.settings.ApiModelResolver
+import dev.velum.core.settings.ApiProviderPreset
 import dev.velum.core.settings.SettingsRepository
 import dev.velum.core.security.SecureStoreUnavailableException
 import kotlinx.coroutines.CancellationException
@@ -77,6 +78,9 @@ class SettingsViewModel(
     fun setApiKey(key: String) { storageAction { settingsRepository.setApiKey(key) } }
     fun setProfileApiKey(profileId: String, key: String) { storageAction { settingsRepository.setProfileApiKey(profileId, key) } }
     fun createProfile(onCreated: (String) -> Unit) { storageAction { onCreated(settingsRepository.createProfile().id) } }
+    fun createProfile(preset: ApiProviderPreset, onCreated: (String) -> Unit) {
+        storageAction { onCreated(settingsRepository.createProfile(preset).id) }
+    }
     fun upsertProfile(profile: ApiEndpointProfile) { storageAction { settingsRepository.upsertProfile(profile) } }
     fun deleteProfile(profileId: String) { storageAction { settingsRepository.deleteProfile(profileId) } }
     fun setActiveProfile(profileId: String) { storageAction { settingsRepository.setActiveProfile(profileId) } }
@@ -105,7 +109,7 @@ class SettingsViewModel(
                     ?: throw MissingApiKeyException(
                         "API key required to refresh models. Add your OpenAI-compatible key first.",
                     )
-                val models = aiClient.listModels(profile.baseUrl, key)
+                val models = aiClient.listModels(profile.baseUrl, key, profile.protocol)
                 settingsRepository.setProfileModels(profile.id, models)
                 _ui.value = SettingsUiState(
                     refreshing = false,

@@ -1,5 +1,6 @@
 package dev.velum.ai.openai
 
+import dev.velum.ai.AiApiException
 import dev.velum.ai.ChatMessage
 import dev.velum.ai.MissingApiKeyException
 import dev.velum.ai.OpenAiCompatibleClient
@@ -15,6 +16,7 @@ import dev.velum.ai.engine.TranscriptionResult
 import dev.velum.ai.pipeline.SummaryLocalization
 import dev.velum.core.settings.AiApiTask
 import dev.velum.core.settings.ApiModelOverride
+import dev.velum.core.settings.ApiProtocolMode
 import dev.velum.core.settings.SettingsRepository
 
 class OpenAiTranscriber(
@@ -35,6 +37,12 @@ class OpenAiTranscriber(
             else -> null
         }
         val resolved = settings.resolveApiModel(AiApiTask.Transcription, override)
+        if (resolved.protocol == ApiProtocolMode.AnthropicCompatible) {
+            throw AiApiException(
+                status = 400,
+                message = "Anthropic-mode endpoints support text summaries and Ask AI only. Switch Transcription to Local or an OpenAI-compatible profile.",
+            )
+        }
         val key = settings.getProfileApiKey(resolved.profileId).orEmpty()
         if (key.isBlank()) {
             throw MissingApiKeyException(
@@ -133,6 +141,7 @@ class OpenAiLlmEngine(
                 ChatMessage(role = "system", content = system),
                 ChatMessage(role = "user", content = request.userPrompt),
             ),
+            protocol = resolved.protocol,
         )
         return LlmResult(
             text = text,

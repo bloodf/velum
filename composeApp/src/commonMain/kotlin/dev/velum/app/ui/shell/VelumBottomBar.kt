@@ -101,6 +101,11 @@ fun VelumBottomBar(
             animationSpec = Motion.tweenOut(Motion.PressMs),
             label = "fabScale",
         )
+        val fabRotation by animateFloatAsState(
+            targetValue = if (fabOpen) 90f else 0f,
+            animationSpec = Motion.tweenOut(Motion.OverlayMs),
+            label = "fabRotation",
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -124,7 +129,9 @@ fun VelumBottomBar(
                 imageVector = if (fabOpen) Icons.Outlined.Close else Icons.Outlined.AutoAwesome,
                 contentDescription = if (fabOpen) strings.close else strings.create,
                 tint = VelumOnBlack,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier
+                    .size(26.dp)
+                    .graphicsLayer { rotationZ = fabRotation },
             )
         }
     }
