@@ -11,7 +11,7 @@ class RecorderDriverRegistryTest {
     @Test
     fun registry_containsPlaudOmiPocket() {
         assertEquals(
-            listOf("plaud", "omi", "pocket"),
+            listOf("plaud", "omi", "pocket", "soundcore"),
             RecorderDriverRegistry.drivers.map { it.id },
         )
     }

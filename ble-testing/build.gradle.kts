@@ -18,6 +18,7 @@ kotlin {
             api(project(":ble"))
             api(project(":plaud-protocol"))
             api(project(":core"))
+            api(project(":recorder"))
             implementation(libs.kotlinx.coroutines.core)
         }
         jvmMain.dependencies {

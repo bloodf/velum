@@ -23,9 +23,15 @@ object OmiRecorderDriver : RecorderDriver {
     ): Boolean {
         val normalized = serviceUuids.map { it.lowercase().replace("-", "") }
         val omi = OmiUuids.SERVICE.lowercase().replace("-", "")
-        if (normalized.any { it == omi || it.contains("19b10000") }) return true
+        val button = OmiUuids.BUTTON_SERVICE.lowercase().replace("-", "")
+        if (normalized.any { it == omi || it == button || it.contains("19b10000") }) return true
         val n = name?.lowercase().orEmpty()
-        return n.contains("omi") || n.contains("friend") || n.contains("openglass")
+        return n.contains("omi") ||
+            n.contains("friend") ||
+            n.contains("openglass") ||
+            n.contains("xiao") ||
+            n.contains("esp32") ||
+            n.contains("seeed")
     }
 
     override fun capabilitiesForAdvertisement(
@@ -35,6 +41,8 @@ object OmiRecorderDriver : RecorderDriver {
         val label = when {
             name.isNullOrBlank() -> "Omi"
             name.contains("glass", ignoreCase = true) -> "OmiGlass / OpenGlass"
+            name.contains("xiao", ignoreCase = true) || name.contains("esp32", ignoreCase = true) || name.contains("seeed", ignoreCase = true) ->
+                "DIY Friend (ESP32 / XIAO)"
             name.contains("friend", ignoreCase = true) -> "Friend"
             else -> name
         }
@@ -50,7 +58,7 @@ object OmiRecorderDriver : RecorderDriver {
                 RecorderAudioCodec.MuLaw,
             ),
             needsImportedIdentityKeys = false,
-            notes = "Live BLE Opus/PCM; DIY XIAO boards with Friend firmware match the same service UUID.",
+            notes = "Community-tested (unverified on hardware). Live BLE Opus/PCM/u-law; supports Omi, Friend, OpenGlass, and DIY ESP32/XIAO Friend firmware variants.",
         )
     }
 }

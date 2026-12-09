@@ -53,6 +53,9 @@ interface BleTransport : GattLink {
      */
     fun notifications(char: GattChar): Flow<ByteArray> =
         if (char == GattProfiles.PLAUD_NOTIFY) notifications() else emptyFlow()
+
+    /** Reads a characteristic once (e.g. Omi codec descriptor). Null when unavailable. */
+    suspend fun readCharacteristic(char: GattChar): ByteArray? = null
 }
 
 sealed class BleConnectionState {

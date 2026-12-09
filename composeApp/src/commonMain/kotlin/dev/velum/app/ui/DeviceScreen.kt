@@ -87,6 +87,8 @@ fun DeviceScreen(
         },
         onDownloadSession = { viewModel.downloadSession(it) },
         onCancelDownload = { viewModel.cancelDownload() },
+        onStartLiveCapture = { viewModel.startLiveCapture() },
+        onStopLiveCapture = { viewModel.stopLiveCapture() },
     )
 }
 
@@ -104,6 +106,8 @@ fun DeviceScreenContent(
     onBack: (() -> Unit)? = null,
     onDownloadSession: (Long) -> Unit = {},
     onCancelDownload: () -> Unit = {},
+    onStartLiveCapture: () -> Unit = {},
+    onStopLiveCapture: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -149,6 +153,46 @@ fun DeviceScreenContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (sessionUi.communityTested) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(14.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        DeviceUiCopy.communityTestedBadge(locale),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        DeviceUiCopy.communityTestedNotice(locale),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    sessionUi.lastButtonEvent?.let { btn ->
+                        Text(
+                            text = btn,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (sessionUi.supportsLiveCapture) {
+                        Button(
+                            onClick = if (sessionUi.liveCapturing) onStopLiveCapture else onStartLiveCapture,
+                        ) {
+                            Text(
+                                if (sessionUi.liveCapturing) DeviceUiCopy.stopLiveCapture(locale)
+                                else DeviceUiCopy.startLiveCapture(locale),
+                            )
+                        }
+                    }
+                }
+            }
         }
         if (sessionUi.wifiFastPath) {
             Spacer(Modifier.height(8.dp))

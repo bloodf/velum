@@ -37,7 +37,7 @@ private class MultiCharTransport(
 }
 
 class OmiProfileTest {
-    private val omiChars = listOf(GattProfiles.OMI_AUDIO_DATA, GattProfiles.OMI_BATTERY_LEVEL)
+    private val omiChars = listOf(GattProfiles.OMI_AUDIO_DATA, GattProfiles.OMI_BATTERY_LEVEL, GattProfiles.OMI_BUTTON)
 
     @Test
     fun omiProfile_declaresNoWritableCharacteristic_andIsAddressedByOmiUuids() {

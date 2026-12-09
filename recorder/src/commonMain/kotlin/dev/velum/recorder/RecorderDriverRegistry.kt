@@ -3,6 +3,7 @@ package dev.velum.recorder
 import dev.velum.recorder.omi.OmiRecorderDriver
 import dev.velum.recorder.plaud.PlaudRecorderDriver
 import dev.velum.recorder.pocket.PocketRecorderDriver
+import dev.velum.recorder.soundcore.SoundcoreRecorderDriver
 
 /**
  * Ordered registry of pluggable recorder families. First match wins on scan.
@@ -12,6 +13,7 @@ object RecorderDriverRegistry {
         PlaudRecorderDriver,
         OmiRecorderDriver,
         PocketRecorderDriver,
+        SoundcoreRecorderDriver,
     )
 
     fun byId(id: String): RecorderDriver? =

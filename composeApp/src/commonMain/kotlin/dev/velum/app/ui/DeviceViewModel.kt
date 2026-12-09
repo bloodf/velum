@@ -16,10 +16,14 @@ import dev.velum.ble.BleConnectionState
 import dev.velum.ble.BleTransport
 import dev.velum.ble.client.CrcPolicy
 import dev.velum.ble.client.CrcStatus
+import dev.velum.ble.client.OmiBleSessionClient
 import dev.velum.ble.client.PlaudDeviceClient
+import dev.velum.ble.client.PocketBleSessionClient
 import dev.velum.ble.client.ResumableSessionDownload
+import dev.velum.ble.client.SoundcoreBleSessionClient
 import dev.velum.ble.crypto.createFileDecryptor
 import dev.velum.ble.crypto.createSessionCipher
+import dev.velum.ble.gatt.GattProfiles
 import dev.velum.ble.wifi.WifiFastTransferSession
 import dev.velum.ble.wifi.WifiPayloadCipher
 import dev.velum.ble.wifi.WifiTransferCoordinator
@@ -76,6 +80,13 @@ data class DeviceSessionUi(
     val lastDownloadCrc: CrcStatus? = null,
     /** Device sessions already in the library (#113); their action re-downloads into the same row. */
     val librarySessionIds: Set<Long> = emptySet(),
+    /** True for community-tested non-Plaud drivers (Omi/Friend, Pocket, Soundcore Work). */
+    val communityTested: Boolean = false,
+    /** True when the connected recorder supports live BLE audio streaming capture. */
+    val supportsLiveCapture: Boolean = false,
+    val liveCapturing: Boolean = false,
+    val liveCapturedBytes: Long = 0L,
+    val lastButtonEvent: String? = null,
 )
 
 /** Real device serial for the #113 dedup key, or null (dedup off) when none is known. */
@@ -127,6 +138,10 @@ class DeviceViewModel(
     val sessionUi: StateFlow<DeviceSessionUi> = _sessionUi.asStateFlow()
 
     private var client: PlaudDeviceClient? = null
+    private var omiClient: OmiBleSessionClient? = null
+    private var pocketClient: PocketBleSessionClient? = null
+    private var soundcoreClient: SoundcoreBleSessionClient? = null
+    private var communityObserverJob: Job? = null
     internal val liveClient: PlaudDeviceClient? get() = client
     private var connectedSerial: String? = null
     private var connectedDeviceName: String? = null
@@ -188,7 +203,17 @@ class DeviceViewModel(
             }
             try {
                 connectedDeviceId = deviceId
-                ble.connect(deviceId)
+                val discovered = devices.value.firstOrNull { it.id == deviceId }
+                val matchedDriverId = RecorderDriverRegistry.matchAdvertisement(
+                    name = discovered?.name,
+                    manufacturerPayload = null,
+                )?.driver?.id
+                when (matchedDriverId) {
+                    "omi" -> ble.connect(deviceId, GattProfiles.Omi)
+                    "pocket" -> ble.connect(deviceId, GattProfiles.Pocket)
+                    "soundcore" -> ble.connect(deviceId, GattProfiles.Soundcore)
+                    else -> ble.connect(deviceId)
+                }
                 runProtocolIfKeysPresent()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -321,6 +346,53 @@ class DeviceViewModel(
         val entry = _sessionUi.value.sessions.firstOrNull { it.sessionId == sessionId }
         if (entry == null) {
             _sessionUi.value = _sessionUi.value.copy(statusMessage = DeviceUiCopy.sessionNotFound(locale))
+            return
+        }
+        val sc = soundcoreClient
+        if (_sessionUi.value.recorderDriverId == "soundcore" && sc != null) {
+            _sessionUi.value = _sessionUi.value.copy(
+                downloadingSessionId = sessionId,
+                downloadProgress = 0f,
+                statusMessage = DeviceUiCopy.downloadingSession(locale, sessionId),
+                lastDownloadedRecordingId = null,
+            )
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    sc.downloadFile(
+                        sessionId = sessionId,
+                        expectedBytes = entry.sizeBytes.coerceAtLeast(1L),
+                        onProgress = { received ->
+                            val pct = (received.toDouble() / entry.sizeBytes.coerceAtLeast(1L).toDouble()).toFloat().coerceIn(0f, 0.99f)
+                            _sessionUi.value = _sessionUi.value.copy(downloadProgress = pct)
+                        },
+                    )
+                }
+                val recordingId = persistDownloadedSession(
+                    DownloadedSessionAudio(
+                        sessionId = sessionId,
+                        deviceSerial = connectedDeviceId,
+                        startedAtEpochSeconds = sessionId.coerceAtLeast(0L),
+                        writeDecryptedAudio = { sink ->
+                            sink(bytes)
+                            bytes.size.toLong()
+                        },
+                    ),
+                )
+                _sessionUi.value = _sessionUi.value.copy(
+                    downloadingSessionId = null,
+                    downloadProgress = null,
+                    lastDownloadedRecordingId = recordingId,
+                    statusMessage = DeviceUiCopy.downloadedSession(localeTag(), sessionId),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _sessionUi.value = _sessionUi.value.copy(
+                    downloadingSessionId = null,
+                    downloadProgress = null,
+                    statusMessage = DeviceUiCopy.downloadFailed(localeTag()),
+                )
+            }
             return
         }
         // No client is fine while the link is up (an earlier attempt closed it): the download reconnects.
@@ -636,7 +708,127 @@ class DeviceViewModel(
             emptySet()
         }
 
+    fun startLiveCapture() {
+        if (_sessionUi.value.liveCapturing) return
+        val locale = localeTag()
+        val omi = omiClient
+        val pocket = pocketClient
+        if (omi != null) {
+            omi.startCapture()
+            _sessionUi.update {
+                it.copy(
+                    liveCapturing = true,
+                    liveCapturedBytes = 0L,
+                    statusMessage = DeviceUiCopy.liveCapturingStatus(locale, 0L),
+                )
+            }
+            return
+        }
+        if (pocket != null) {
+            viewModelScope.launch {
+                try {
+                    pocket.startAudioCapture()
+                    _sessionUi.update {
+                        it.copy(
+                            liveCapturing = true,
+                            liveCapturedBytes = 0L,
+                            statusMessage = DeviceUiCopy.liveCapturingStatus(locale, 0L),
+                        )
+                    }
+                } catch (_: Exception) {
+                    _sessionUi.update { it.copy(statusMessage = DeviceUiCopy.downloadFailed(localeTag())) }
+                }
+            }
+        }
+    }
+
+    fun stopLiveCapture() {
+        if (!_sessionUi.value.liveCapturing) return
+        val omi = omiClient
+        val pocket = pocketClient
+        viewModelScope.launch {
+            try {
+                val rawBytes: ByteArray = when {
+                    omi != null -> wrapPcm16MonoWav(omi.stopCapture(), omi.codec.sampleRateHz)
+                    pocket != null -> pocket.stopAudioCapture()
+                    else -> ByteArray(0)
+                }
+                if (rawBytes.isNotEmpty()) {
+                    val nowSec = dev.velum.ai.pipeline.epochMsNow() / 1000L
+                    val recordingId = persistDownloadedSession(
+                        DownloadedSessionAudio(
+                            sessionId = nowSec,
+                            deviceSerial = connectedDeviceId,
+                            startedAtEpochSeconds = nowSec,
+                            writeDecryptedAudio = { sink ->
+                                sink(rawBytes)
+                                rawBytes.size.toLong()
+                            },
+                        ),
+                    )
+                    _sessionUi.update {
+                        it.copy(
+                            liveCapturing = false,
+                            liveCapturedBytes = rawBytes.size.toLong(),
+                            lastDownloadedRecordingId = recordingId,
+                            statusMessage = DeviceUiCopy.liveCaptureSaved(localeTag()),
+                        )
+                    }
+                } else {
+                    _sessionUi.update { it.copy(liveCapturing = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _sessionUi.update {
+                    it.copy(
+                        liveCapturing = false,
+                        statusMessage = DeviceUiCopy.downloadFailed(localeTag()),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun wrapPcm16MonoWav(pcm: ByteArray, sampleRateHz: Int): ByteArray {
+        val out = ByteArray(44 + pcm.size)
+        fun putAscii(off: Int, s: String) { for (i in s.indices) out[off + i] = s[i].code.toByte() }
+        fun putIntLe(off: Int, v: Int) {
+            out[off] = (v and 0xFF).toByte()
+            out[off + 1] = ((v ushr 8) and 0xFF).toByte()
+            out[off + 2] = ((v ushr 16) and 0xFF).toByte()
+            out[off + 3] = ((v ushr 24) and 0xFF).toByte()
+        }
+        fun putShortLe(off: Int, v: Int) {
+            out[off] = (v and 0xFF).toByte()
+            out[off + 1] = ((v ushr 8) and 0xFF).toByte()
+        }
+        putAscii(0, "RIFF")
+        putIntLe(4, 36 + pcm.size)
+        putAscii(8, "WAVE")
+        putAscii(12, "fmt ")
+        putIntLe(16, 16)
+        putShortLe(20, 1)
+        putShortLe(22, 1)
+        putIntLe(24, sampleRateHz)
+        putIntLe(28, sampleRateHz * 2)
+        putShortLe(32, 2)
+        putShortLe(34, 16)
+        putAscii(36, "data")
+        putIntLe(40, pcm.size)
+        pcm.copyInto(out, 44)
+        return out
+    }
+
     private fun closeClient() {
+        communityObserverJob?.cancel()
+        communityObserverJob = null
+        omiClient?.close()
+        omiClient = null
+        pocketClient?.close()
+        pocketClient = null
+        soundcoreClient?.close()
+        soundcoreClient = null
         client?.close()
         client = null
     }
@@ -649,7 +841,7 @@ class DeviceViewModel(
 
     private suspend fun runProtocolIfKeysPresent() {
         val locale = localeTag()
-        val connected = (connectionState.value as? BleConnectionState.Connected)?.device
+        val connected = (ble.connectionState.value as? BleConnectionState.Connected)?.device
         connectedSerial = connected?.serial // never the BLE name: it is not a stable device identity (#113)
         val scanMatch = RecorderDriverRegistry.matchAdvertisement(
             name = connected?.name,
@@ -657,11 +849,7 @@ class DeviceViewModel(
         )
         val driverId = scanMatch?.driver?.id
         if (driverId != null && driverId != "plaud") {
-            _sessionUi.value = DeviceSessionUi(
-                modelDisplayName = scanMatch.capabilities.productLabel,
-                recorderDriverId = driverId,
-                statusMessage = DeviceUiCopy.unsupportedRecorder(locale),
-            )
+            connectCommunityDriver(driverId, scanMatch.capabilities.productLabel)
             return
         }
         val importer = keyImporter ?: run {
@@ -730,6 +918,80 @@ class DeviceViewModel(
             showUnlockFailed()
         } catch (_: Exception) {
             showUnlockFailed()
+        }
+    }
+
+    private suspend fun connectCommunityDriver(driverId: String, productLabel: String) {
+        val locale = localeTag()
+        closeClient()
+        when (driverId) {
+            "omi" -> {
+                val omi = OmiBleSessionClient(ble, scope = viewModelScope)
+                omiClient = omi
+                omi.initialize()
+                _sessionUi.value = DeviceSessionUi(
+                    batteryPercent = omi.batteryPercent.value,
+                    modelDisplayName = productLabel,
+                    recorderDriverId = "omi",
+                    communityTested = true,
+                    supportsLiveCapture = true,
+                    statusMessage = DeviceUiCopy.communityReady(locale, productLabel),
+                )
+                communityObserverJob = viewModelScope.launch {
+                    launch { omi.batteryPercent.collect { b -> if (b != null) _sessionUi.update { it.copy(batteryPercent = b) } } }
+                    launch { omi.capturedBytes.collect { n -> if (_sessionUi.value.liveCapturing) _sessionUi.update { it.copy(liveCapturedBytes = n) } } }
+                    launch { omi.lastButtonEvent.collect { ev -> if (ev != null) _sessionUi.update { it.copy(lastButtonEvent = ev.name) } } }
+                }
+            }
+            "pocket" -> {
+                val pocket = PocketBleSessionClient(ble, scope = viewModelScope)
+                pocketClient = pocket
+                pocket.startObserving()
+                _sessionUi.value = DeviceSessionUi(
+                    batteryPercent = pocket.batteryPercent.value,
+                    modelDisplayName = productLabel,
+                    recorderDriverId = "pocket",
+                    communityTested = true,
+                    supportsLiveCapture = true,
+                    statusMessage = DeviceUiCopy.communityReady(locale, productLabel),
+                )
+                communityObserverJob = viewModelScope.launch {
+                    launch { pocket.batteryPercent.collect { b -> if (b != null) _sessionUi.update { it.copy(batteryPercent = b) } } }
+                    launch { pocket.capturedBytes.collect { n -> if (_sessionUi.value.liveCapturing) _sessionUi.update { it.copy(liveCapturedBytes = n) } } }
+                }
+            }
+            "soundcore" -> {
+                val sc = SoundcoreBleSessionClient(ble, scope = viewModelScope)
+                soundcoreClient = sc
+                sc.startObserving()
+                val battery = sc.readBattery()
+                val files = sc.listFiles()
+                val sessions = files.map { f ->
+                    SessionEntry(
+                        sessionId = f.sessionId,
+                        sizeBytes = f.sizeBytes,
+                    )
+                }
+                _sessionUi.value = DeviceSessionUi(
+                    batteryPercent = battery,
+                    sessions = sessions,
+                    modelDisplayName = productLabel,
+                    recorderDriverId = "soundcore",
+                    communityTested = true,
+                    supportsLiveCapture = false,
+                    statusMessage = DeviceUiCopy.communityReady(locale, productLabel),
+                )
+                communityObserverJob = viewModelScope.launch {
+                    sc.batteryPercent.collect { b -> if (b != null) _sessionUi.update { it.copy(batteryPercent = b) } }
+                }
+            }
+            else -> {
+                _sessionUi.value = DeviceSessionUi(
+                    modelDisplayName = productLabel,
+                    recorderDriverId = driverId,
+                    statusMessage = DeviceUiCopy.unsupportedRecorder(locale),
+                )
+            }
         }
     }
 }

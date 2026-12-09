@@ -28,6 +28,9 @@ class GattArchitectureTest {
         "ble/src/jvmTest/kotlin/dev/velum/ble/gatt/PocketProfileTest.kt", // counting double, cannot build writes
         "ble/src/jvmTest/kotlin/dev/velum/ble/gatt/OmiProfileTest.kt", // recording double, cannot build writes
         "ble-testing/src/commonMain/kotlin/dev/velum/ble/fake/FakeBleTransport.kt",
+        "ble-testing/src/commonMain/kotlin/dev/velum/ble/fake/FakeOmiTransport.kt",
+        "ble-testing/src/commonMain/kotlin/dev/velum/ble/fake/FakePocketTransport.kt",
+        "ble-testing/src/commonMain/kotlin/dev/velum/ble/fake/FakeSoundcoreTransport.kt",
         recordingDouble,
     )
     private val wifiSendCallers = setOf(

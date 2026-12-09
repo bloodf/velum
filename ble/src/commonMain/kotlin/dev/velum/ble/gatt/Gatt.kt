@@ -3,6 +3,7 @@ package dev.velum.ble.gatt
 import dev.velum.protocol.PlaudUuids
 import dev.velum.recorder.omi.OmiUuids
 import dev.velum.recorder.pocket.PocketUuids
+import dev.velum.recorder.soundcore.SoundcoreUuids
 
 /** A GATT characteristic address (128-bit UUID strings, as in [PlaudUuids]). */
 data class GattChar(val service: String, val characteristic: String) {
@@ -43,33 +44,47 @@ object GattProfiles {
     val OMI_AUDIO_DATA = GattChar(OmiUuids.SERVICE, OmiUuids.AUDIO_DATA)
     val OMI_AUDIO_CODEC = GattChar(OmiUuids.SERVICE, OmiUuids.AUDIO_CODEC)
     val OMI_BATTERY_LEVEL = GattChar(OmiUuids.BATTERY_SERVICE, OmiUuids.BATTERY_LEVEL)
+    val OMI_BUTTON = GattChar(OmiUuids.BUTTON_SERVICE, OmiUuids.BUTTON_TRIGGER)
 
     /**
-     * Omi / Friend (BasedHardware/omi, MIT): audio notifications and battery level only. It declares NO writable
-     * characteristic, so [GuardedLink] rejects every write made under this profile, including to Plaud's 2BB1.
+     * Omi / Friend / DIY XIAO (BasedHardware/omi, MIT): audio, battery, and button notifications only.
+     * Declares NO writable characteristic, so [GuardedLink] rejects every write made under this profile.
      */
     val Omi = GattProfile(
         id = "omi",
-        notify = listOf(OMI_AUDIO_DATA, OMI_BATTERY_LEVEL),
+        notify = listOf(OMI_AUDIO_DATA, OMI_BATTERY_LEVEL, OMI_BUTTON),
         writes = emptyMap(),
         reads = listOf(OMI_AUDIO_CODEC),
     )
 
     val POCKET_AUDIO_DATA = GattChar(PocketUuids.AUDIO_SERVICE, PocketUuids.AUDIO_DATA)
     val POCKET_REPLIES = GattChar(PocketUuids.AUDIO_SERVICE, PocketUuids.AUDIO_META)
+    val POCKET_CMD = GattChar(PocketUuids.AUDIO_SERVICE, PocketUuids.CMD_WRITE)
     val POCKET_BATTERY_LEVEL = GattChar(PocketUuids.BATTERY_SERVICE, PocketUuids.BATTERY_LEVEL)
 
     /**
-     * Pocket / OpenPocket (pocket-libre PROTOCOL.md, MIT): MP3 audio, `MCU&` replies and battery notifications only.
-     * It declares NO writable characteristic, so the `APP&` command channel (001120A2/A3) is unreachable, including
-     * `APP&SK&`, which pairs the device. Commands need their own allow-list guard first (not designed yet). Whether
-     * notifications alone are enough to receive audio from a real device is unverified; the published protocol has the
-     * app start streaming with a command.
+     * Pocket / OpenPocket (pocket-libre PROTOCOL.md, MIT): MP3 audio, `MCU&` replies, battery, and
+     * allow-list guarded `APP&` commands via [PocketWriteGuard] (#17).
      */
     val Pocket = GattProfile(
         id = "pocket",
         notify = listOf(POCKET_AUDIO_DATA, POCKET_REPLIES, POCKET_BATTERY_LEVEL),
-        writes = emptyMap(),
+        writes = mapOf(POCKET_CMD to PocketWriteGuard),
+    )
+
+    val SOUNDCORE_CMD_WRITE = GattChar(SoundcoreUuids.SERVICE, SoundcoreUuids.CMD_WRITE)
+    val SOUNDCORE_CMD_NOTIFY = GattChar(SoundcoreUuids.SERVICE, SoundcoreUuids.CMD_NOTIFY)
+    val SOUNDCORE_DATA_NOTIFY = GattChar(SoundcoreUuids.SERVICE, SoundcoreUuids.DATA_NOTIFY)
+    val SOUNDCORE_BATTERY_LEVEL = GattChar(SoundcoreUuids.BATTERY_SERVICE, SoundcoreUuids.BATTERY_LEVEL)
+
+    /**
+     * Soundcore Work D3200 (#432): clean-room MIT protocol with strict deny-by-default [SoundcoreWriteGuard]
+     * blocking delete, unbind, factory wipe, and OTA.
+     */
+    val Soundcore = GattProfile(
+        id = "soundcore",
+        notify = listOf(SOUNDCORE_CMD_NOTIFY, SOUNDCORE_DATA_NOTIFY, SOUNDCORE_BATTERY_LEVEL),
+        writes = mapOf(SOUNDCORE_CMD_WRITE to SoundcoreWriteGuard),
     )
 
     val LIMITLESS_RX = GattChar(OmiUuids.LIMITLESS_SERVICE, OmiUuids.LIMITLESS_RX)

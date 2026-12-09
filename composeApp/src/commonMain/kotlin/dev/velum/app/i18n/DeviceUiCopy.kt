@@ -15,10 +15,41 @@ object DeviceUiCopy {
 
     fun wifiFastBody(localeTag: String): String =
         if (isPt(localeTag)) {
-            "No 1.0 o download usa só Bluetooth. SoftAP Wi‑Fi fica para uma versão futura."
+            "Transferência rápida via SoftAP Wi‑Fi ativada, com retorno automático para BLE se falhar."
         } else {
-            "1.0 downloads use Bluetooth only. SoftAP Wi‑Fi ships in a later release."
+            "SoftAP Wi‑Fi fast transfer enabled, with automatic BLE fallback on failure."
         }
+
+    fun communityTestedBadge(localeTag: String): String =
+        if (isPt(localeTag)) "Testado pela comunidade"
+        else "Community-tested"
+
+    fun communityTestedNotice(localeTag: String): String =
+        if (isPt(localeTag)) {
+            "Driver verificado contra protocolos abertos (sem validação em hardware físico — apenas Plaud é testado em hardware). Podem existir limitações."
+        } else {
+            "Driver verified against open protocol fixtures (unverified on physical hardware — only Plaud is hardware-tested). Hardware limitations may apply."
+        }
+
+    fun startLiveCapture(localeTag: String): String =
+        if (isPt(localeTag)) "Iniciar captura ao vivo"
+        else "Start live capture"
+
+    fun stopLiveCapture(localeTag: String): String =
+        if (isPt(localeTag)) "Parar e salvar"
+        else "Stop & save"
+
+    fun liveCapturingStatus(localeTag: String, bytes: Long): String =
+        if (isPt(localeTag)) "Capturando áudio ao vivo (${bytes / 1024} KB)…"
+        else "Capturing live audio (${bytes / 1024} KB)…"
+
+    fun liveCaptureSaved(localeTag: String): String =
+        if (isPt(localeTag)) "Captura ao vivo salva na biblioteca."
+        else "Live capture saved to library."
+
+    fun communityReady(localeTag: String, label: String): String =
+        if (isPt(localeTag)) "$label pronto (testado pela comunidade)"
+        else "$label ready (community-tested)"
 
     fun sessionsOnDevice(localeTag: String): String =
         if (isPt(localeTag)) "Sessões no aparelho"
