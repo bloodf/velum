@@ -133,6 +133,60 @@ actual class AudioNormalizer(
                     throw t
                 }
             }
+            name.endsWith(".mp3") || name.endsWith(".m4a") || name.endsWith(".aac") ||
+                name.endsWith(".mp4") || name.endsWith(".flac") || name.endsWith(".caf") ||
+                name.endsWith(".aiff") || name.endsWith(".aif") -> {
+                val afconvert = File("/usr/bin/afconvert")
+                if (!System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true) || !afconvert.canExecute()) {
+                    error("Desktop build cannot decode ${source.extension}; use macOS/Android or convert to WAV first.")
+                }
+                val outFile = File(outDir, "import_$outputId.wav")
+                val temp = File(outDir, "${outFile.name}.${System.nanoTime()}.part.wav")
+                onOutput(temp)
+                try {
+                    checkCancelled()
+                    val proc = ProcessBuilder(
+                        afconvert.absolutePath,
+                        "-f", "WAVE",
+                        "-d", "LEI16@$targetSampleRateHz",
+                        "-c", "1",
+                        source.absolutePath,
+                        temp.absolutePath,
+                    ).redirectErrorStream(true).start()
+                    val exit = proc.waitFor()
+                    checkCancelled()
+                    require(exit == 0 && temp.isFile && temp.length() > 44L) {
+                        "macOS afconvert failed for ${source.extension} (exit=$exit)"
+                    }
+                    val wavInfo = readWavInfo(temp, checkCancelled)
+                    val contentHash = sha256FileWithCancellation(temp.absolutePath, checkCancelled)
+                    checkCancelled()
+                    try {
+                        Files.move(temp.toPath(), outFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(temp.toPath(), outFile.toPath())
+                    }
+                    onOutput(outFile)
+                    val durationMs = (wavInfo.dataSize / 2.0 / targetSampleRateHz * 1000.0).toLong()
+                    val mime = when (source.extension.lowercase()) {
+                        "mp3" -> "audio/mpeg"
+                        "m4a", "aac" -> "audio/mp4"
+                        "mp4" -> "video/mp4"
+                        "flac" -> "audio/flac"
+                        else -> "audio/wav"
+                    }
+                    return NormalizedAudio(
+                        wavPath = outFile.absolutePath,
+                        sampleRateHz = targetSampleRateHz,
+                        durationMs = durationMs,
+                        sourceMime = mime,
+                        contentSha256 = contentHash,
+                    )
+                } catch (t: Throwable) {
+                    temp.delete()
+                    throw t
+                }
+            }
             else -> error(
                 "Desktop build cannot decode ${source.extension}; use Android for mp3/m4a/flac/amr/webm or convert to WAV first.",
             )

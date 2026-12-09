@@ -16,18 +16,26 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-actual fun createMicCapture(): MicCapture = DesktopMicCapture()
+actual fun createMicCapture(): MicCapture = DesktopMicCapture(useMacosDualChannel = MacosNativeBridge.isAvailable)
 
 internal class DesktopCaptureSession(
     val session: MicSessionIdentity,
-    val line: DesktopAudioLine,
+    val line: DesktopAudioLine?,
     val file: File,
-    val raf: RandomAccessFile,
-    val resampler: MonoPcmWavWriter,
+    val raf: RandomAccessFile?,
+    val resampler: MonoPcmWavWriter?,
+    val macosProcess: MacosCaptureProcess? = null,
+    val startedAtMs: Long = System.currentTimeMillis(),
 ) {
     val capturing = AtomicBoolean(true)
     val paused = AtomicBoolean(false)
     val settled = AtomicBoolean(false)
+
+    @Volatile
+    var pausedAccumMs: Long = 0L
+
+    @Volatile
+    var pauseStartedAtMs: Long = 0L
 
     @Volatile
     var workerThread: Thread? = null
@@ -35,20 +43,27 @@ internal class DesktopCaptureSession(
     @Volatile
     var pcmListener: ((ByteArray) -> Unit)? = null
 
-    val pcmBytesWritten: Long get() = resampler.pcmBytesWritten
+    val pcmBytesWritten: Long
+        get() = resampler?.pcmBytesWritten ?: (file.length() - 44L).coerceAtLeast(0L)
 
     /**
-     * Marker offset in milliseconds based strictly on output PCM frames (16 kHz, 16-bit mono = 32 bytes/ms).
-     * Eliminates wall-time drift, thread scheduling latency, and pause accumulation errors.
+     * Marker offset in milliseconds based strictly on output PCM frames (16 kHz, 16-bit mono = 32 bytes/ms),
+     * or elapsed active wall time for external dual-channel macOS helper capture.
      */
-    val recordedOffsetMs: Long get() = (pcmBytesWritten / 32L).coerceAtLeast(0L)
+    val recordedOffsetMs: Long
+        get() = if (resampler != null) {
+            (resampler.pcmBytesWritten / 32L).coerceAtLeast(0L)
+        } else {
+            val now = if (paused.get()) pauseStartedAtMs else System.currentTimeMillis()
+            (now - startedAtMs - pausedAccumMs).coerceAtLeast(0L)
+        }
 
     fun closeResources() {
         releaseAll(
-            { runCatching { line.stop() } },
-            { runCatching { line.close() } },
-            { runCatching { resampler.close() } },
-            { runCatching { raf.close() } },
+            { runCatching { line?.stop() } },
+            { runCatching { line?.close() } },
+            { runCatching { resampler?.close() } },
+            { runCatching { raf?.close() } },
         )
     }
 }
@@ -56,6 +71,7 @@ internal class DesktopCaptureSession(
 internal class DesktopMicCapture(
     private val lineFactory: DesktopAudioLineFactory = JavaSoundAudioLineFactory,
     private val checkpoint: (RandomAccessFile) -> Unit = { it.fd.sync() },
+    private val useMacosDualChannel: Boolean = false,
 ) : MicCapture {
 
     private val startMutex = Mutex()
@@ -73,6 +89,8 @@ internal class DesktopMicCapture(
     private val sessionMarkers = ArrayList<MicMarker>()
 
     override val isSupported: Boolean = true
+    override val recordingSource: String
+        get() = if (useMacosDualChannel && MacosNativeBridge.isAvailable) "desktop_meeting" else "phone"
     override val isCapturing: Boolean
         get() = _sessions.value.let {
             it is MicSessionState.Starting || it is MicSessionState.Recording || it is MicSessionState.Paused
@@ -119,6 +137,44 @@ internal class DesktopMicCapture(
 
         val file = File(absolutePath)
         file.parentFile?.mkdirs()
+
+        // macOS dual-channel meeting capture (L = Mic / You, R = ScreenCaptureKit System Audio / Remote)
+        if (useMacosDualChannel && MacosNativeBridge.isAvailable) {
+            if (file.exists()) {
+                return MicStartResult.Failed("Recording output already exists: $absolutePath")
+            }
+            val token = sessionSequence.incrementAndGet()
+            val sessionIdentity = MicSessionIdentity(token, absolutePath)
+            val proc = MacosNativeBridge.startDualChannelCapture(absolutePath)
+            if (proc == null) {
+                val fail = MicSessionState.Failed("macOS meeting capture helper unavailable", false, sessionIdentity)
+                _sessions.value = fail
+                _failures.value = fail.message
+                return MicStartResult.Failed(fail.message)
+            }
+            if (!proc.isStarted) {
+                val msg = proc.errorMessage ?: "macOS meeting capture failed to start"
+                val fail = MicSessionState.Failed(msg, permissionRequired = proc.permissionRequired, session = sessionIdentity)
+                _sessions.value = fail
+                _failures.value = msg
+                return if (proc.permissionRequired) MicStartResult.PermissionRequired else MicStartResult.Failed(msg)
+            }
+            val session = DesktopCaptureSession(
+                session = sessionIdentity,
+                line = null,
+                file = file,
+                raf = null,
+                resampler = null,
+                macosProcess = proc,
+            )
+            synchronized(sessionLock) {
+                activeSession = session
+                _failures.value = null
+                _sessions.value = MicSessionState.Recording(absolutePath, 0L, token)
+            }
+            synchronized(markersLock) { sessionMarkers.clear() }
+            return MicStartResult.Started(sessionIdentity)
+        }
 
         // 1. Atomic creation: StandardOpenOption.CREATE_NEW fails if file already exists (no overwrite race)
         try {
@@ -254,17 +310,17 @@ internal class DesktopMicCapture(
 
     private fun failAndCloseSession(session: DesktopCaptureSession, message: String) {
         if (!session.capturing.getAndSet(false)) return
-        runCatching { session.line.stop() }
-        runCatching { session.line.close() }
+        runCatching { session.line?.stop() }
+        runCatching { session.line?.close() }
         val failState = MicSessionState.Failed(message, permissionRequired = false, session = session.session)
         _sessions.value = failState
         _failures.value = message
     }
 
     private fun runCaptureLoop(session: DesktopCaptureSession) {
-        val raf = session.raf
-        val line = session.line
-        val writer = session.resampler
+        val raf = session.raf ?: return
+        val line = session.line ?: return
+        val writer = session.resampler ?: return
         try {
             val readBuffer = ByteArray(line.bufferSizeBytes.coerceAtLeast(4096))
             var lastSyncedBytes = 0L
@@ -341,6 +397,8 @@ internal class DesktopMicCapture(
                 return MicPauseResult.NotCapturing
             }
             if (active.paused.compareAndSet(false, true)) {
+                active.pauseStartedAtMs = System.currentTimeMillis()
+                active.macosProcess?.pause()
                 _sessions.value = MicSessionState.Paused(session.absolutePath, active.pcmBytesWritten, session.token)
             }
             MicPauseResult.Ok
@@ -356,6 +414,11 @@ internal class DesktopMicCapture(
                 return MicPauseResult.NotCapturing
             }
             if (active.paused.compareAndSet(true, false)) {
+                if (active.pauseStartedAtMs > 0L) {
+                    active.pausedAccumMs += (System.currentTimeMillis() - active.pauseStartedAtMs).coerceAtLeast(0L)
+                    active.pauseStartedAtMs = 0L
+                }
+                active.macosProcess?.resume()
                 _sessions.value = MicSessionState.Recording(session.absolutePath, active.pcmBytesWritten, session.token)
             }
             MicPauseResult.Ok
@@ -397,11 +460,44 @@ internal class DesktopMicCapture(
             activeSession?.takeIf { it.session == session && it.capturing.get() }
         } ?: return MicStopResult.NotCapturing
 
+        // macOS dual-channel helper stop path
+        val macosProc = active.macosProcess
+        if (macosProc != null) {
+            active.capturing.set(false)
+            active.paused.set(false)
+            val stoppedFile = macosProc.stopAndWait()
+            active.settled.set(true)
+            synchronized(sessionLock) { activeSession = null }
+            if (stoppedFile == null) {
+                val failMsg = "macOS dual-channel meeting capture produced no audio"
+                _sessions.value = MicSessionState.Failed(failMsg, permissionRequired = false, session = session)
+                _failures.value = failMsg
+                return MicStopResult.Failed(failMsg)
+            }
+            val sizeBytes = stoppedFile.length()
+            // 2-channel 16 kHz 16-bit PCM = 64_000 bytes/second
+            val durationSeconds = ((sizeBytes - 44L).coerceAtLeast(0L)) / 64_000L
+            synchronized(sessionLock) {
+                _sessions.value = MicSessionState.Stopped(
+                    absolutePath = stoppedFile.absolutePath,
+                    durationSeconds = durationSeconds,
+                    sizeBytes = sizeBytes,
+                    token = session.token,
+                )
+            }
+            return MicStopResult.Stopped(
+                absolutePath = stoppedFile.absolutePath,
+                durationSeconds = durationSeconds,
+                sizeBytes = sizeBytes,
+                session = session,
+            )
+        }
+
         // 1. Signal capture stop and unblock any pending read
         active.capturing.set(false)
         active.paused.set(false)
-        runCatching { active.line.stop() }
-        runCatching { active.line.close() }
+        runCatching { active.line?.stop() }
+        runCatching { active.line?.close() }
 
         // 2. Bounded worker settlement (outside sessionLock)
         val worker = active.workerThread

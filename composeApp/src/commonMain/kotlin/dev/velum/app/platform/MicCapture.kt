@@ -59,6 +59,8 @@ interface MicCapture {
     /** Latest terminal capture failure; platforms without capture keep this empty. */
     val failures: StateFlow<String?> get() = noMicFailures
     val isSupported: Boolean
+    /** Recording `source` tag persisted for captures from this backend (e.g. "phone" or "desktop_meeting"). */
+    val recordingSource: String get() = "phone"
     /** True while the capture session is active (recording or paused). */
     val isCapturing: Boolean
     /** True when the session is paused but not stopped. */

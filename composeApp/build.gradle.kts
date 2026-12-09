@@ -236,6 +236,8 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
         }
+        val macosHelperResourcesDir = layout.buildDirectory.dir("macos-helper-resources")
+        desktopMain.resources.srcDir(macosHelperResourcesDir)
         val desktopTest by getting {
             kotlin.srcDir("src/jvmSharedTest/kotlin")
             dependencies {
@@ -412,7 +414,11 @@ compose.desktop {
                 infoPlist {
                     extraKeysRawXml = """
                         <key>NSMicrophoneUsageDescription</key>
-                        <string>Velum requires microphone access to record voice memos and meetings.</string>
+                        <string>Velum requires microphone access to record your voice during meetings and voice memos.</string>
+                        <key>NSScreenCaptureUsageDescription</key>
+                        <string>Velum requires Screen &amp; System Audio Recording permission to capture remote meeting participants' audio locally.</string>
+                        <key>NSCalendarsUsageDescription</key>
+                        <string>Velum uses your calendar locally to name meeting recordings and suggest participant names.</string>
                     """.trimIndent()
                 }
                 entitlementsFile.set(project.file("src/desktopMain/resources/macOS/entitlements.plist"))
@@ -423,3 +429,37 @@ compose.desktop {
 
 
 apply(from = rootProject.file("gradle/robolectric-offline.gradle.kts"))
+
+val isMacOsHost = System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true)
+val buildMacosHelper by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Compile VelumMacosHelper.swift (ScreenCaptureKit + CoreAudio + Keychain + EventKit) on macOS."
+    onlyIf { isMacOsHost }
+    val sourceFile = rootProject.file("tools/macos-helper/VelumMacosHelper.swift")
+    val outFile = layout.buildDirectory.file("macos-helper-resources/macos/velum-macos-helper")
+    inputs.file(sourceFile)
+    outputs.file(outFile)
+    doFirst {
+        outFile.get().asFile.parentFile.mkdirs()
+    }
+    val arch = if (System.getProperty("os.arch").orEmpty().contains("aarch64") || System.getProperty("os.arch").orEmpty().contains("arm64")) {
+        "arm64-apple-macosx13.0"
+    } else {
+        "x86_64-apple-macosx13.0"
+    }
+    commandLine(
+        "swiftc", "-O", "-target", arch,
+        sourceFile.absolutePath,
+        "-o", outFile.get().asFile.absolutePath,
+        "-framework", "ScreenCaptureKit",
+        "-framework", "AVFoundation",
+        "-framework", "CoreAudio",
+        "-framework", "EventKit",
+        "-framework", "Security",
+        "-framework", "AppKit",
+        "-framework", "CoreMedia",
+    )
+}
+tasks.matching { it.name == "desktopProcessResources" || it.name == "compileKotlinDesktop" }.configureEach {
+    dependsOn(buildMacosHelper)
+}

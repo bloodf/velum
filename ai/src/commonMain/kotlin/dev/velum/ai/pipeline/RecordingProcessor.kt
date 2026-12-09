@@ -235,6 +235,7 @@ class RecordingProcessor(
 
             val filename: String
             val sampleRate: Int
+            var wavChannels = 1
             val localPath = recording.local_path
             val job = currentCoroutineContext()[Job]
             val spillRoot = pcmSpillRoot
@@ -281,11 +282,13 @@ class RecordingProcessor(
                         // No path in the message. RF64 and other RIFF flavours are named, anything else is generic.
                         throw IllegalArgumentException(unsupportedAudioMessage(unsupportedContainer(head) ?: "not a WAV file"))
                     }
-                    val header = locateWavPcmHeader(src, fileLen) { job?.ensureActive() }
+                    val allowStereoMeeting = recording.source == DualChannelMeetingPipeline.DUAL_CHANNEL_MEETING_SOURCE
+                    val header = locateWavPcmHeader(src, fileLen, allowStereoMeeting = allowStereoMeeting) { job?.ensureActive() }
                     // No data chunk, or an empty one: reading the file as PCM would give a noise transcript and a
                     // "successful" job, and an old transcript must not be reused silently.
                     require(header.dataStart >= 0 && header.dataSize > 0) { WAV_NO_DATA_MESSAGE }
                     sampleRate = header.sampleRateHz
+                    wavChannels = header.channels
                     val pcmStart = header.dataStart
                     val pcmLen = header.dataSize
                     requireSpillable(pcmLen) // before copying: a too-large file must not fill the disk first
@@ -360,6 +363,95 @@ class RecordingProcessor(
                         ComputeMode.Local -> requiredLocalAsrModelId(cfg)
                         ComputeMode.Api -> ""
                     }
+                    if (wavChannels == 2 && recording.source == DualChannelMeetingPipeline.DUAL_CHANNEL_MEETING_SOURCE) {
+                        val stereoBytes = pcmBuffer.asFullArrayOrNull()
+                            ?: pcmBuffer.slice(0, pcmBuffer.sizeBytes.coerceAtMost(DIARIZATION_MAX_BYTES.toLong() * 2).toInt())
+                        val split = DualChannelMeetingPipeline.splitStereoPcm16(stereoBytes)
+                        val micTranscription = if (DualChannelMeetingPipeline.hasSpeechEnergy(split.micPcm)) {
+                            transcribeWindowed(
+                                asr = asr,
+                                asrModel = asrModel,
+                                filename = "mic-$filename",
+                                pcm = PcmAudioBuffer.Memory(split.micPcm),
+                                sampleRate = sampleRate,
+                                languageHint = cfg.audioLanguage,
+                                recordingId = recordingId,
+                                initialPrompt = personalization.takeIf { it.isNotBlank() },
+                                apiOverride = apiModelOverride,
+                            )
+                        } else {
+                            null
+                        }
+                        val remoteTranscription = if (DualChannelMeetingPipeline.hasSpeechEnergy(split.remotePcm)) {
+                            transcribeWindowed(
+                                asr = asr,
+                                asrModel = asrModel,
+                                filename = "remote-$filename",
+                                pcm = PcmAudioBuffer.Memory(split.remotePcm),
+                                sampleRate = sampleRate,
+                                languageHint = cfg.audioLanguage,
+                                recordingId = recordingId,
+                                initialPrompt = personalization.takeIf { it.isNotBlank() },
+                                apiOverride = apiModelOverride,
+                            )
+                        } else {
+                            null
+                        }
+                        emit(JobProgress.Running(0.45f, "Diarizing"))
+                        awaitThermalGate { emit(it) }
+                        ensureApiKeyIfNeeded(
+                            cfg.diarizationMode,
+                            AiApiTask.Diarization,
+                            "diarization",
+                            apiModelOverride,
+                        )
+                        val diar = aiRouter.diarizer()
+                        val diarModel = when (cfg.diarizationMode) {
+                            ComputeMode.Local ->
+                                cfg.localDiarizationModelId?.takeIf { it.isNotBlank() }
+                                    ?: DEFAULT_LOCAL_DIARIZATION_MODEL_ID
+                            ComputeMode.Api ->
+                                settings.resolveApiModel(AiApiTask.Diarization, apiModelOverride).modelId
+                        }
+                        val remoteDiarization = if (DualChannelMeetingPipeline.hasSpeechEnergy(split.remotePcm)) {
+                            try {
+                                val diarBytes = split.remotePcm.let {
+                                    if (it.size <= DIARIZATION_MAX_BYTES) it else it.copyOf(DIARIZATION_MAX_BYTES)
+                                }
+                                diar.diarize(
+                                    AudioInput(
+                                        filename = "remote-$filename",
+                                        bytes = diarBytes,
+                                        sampleRateHz = sampleRate,
+                                        languageHint = cfg.audioLanguage,
+                                        recordingId = recordingId,
+                                    ),
+                                    diarModel,
+                                )
+                            } catch (_: ModelNotReadyException) {
+                                null
+                            } catch (_: UnsupportedOperationException) {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                        val dualMerged = DualChannelMeetingPipeline.mergeChannels(
+                            recordingId = recordingId,
+                            micTranscription = micTranscription,
+                            remoteTranscription = remoteTranscription,
+                            remoteDiarization = remoteDiarization,
+                        )
+                        transcriptMarkdown = dualMerged.transcriptMarkdown
+                        if (dualMerged.speakers.isNotEmpty()) voiceProfiles?.dropSpeakerCache(recordingId)
+                        repository.updateTranscript(recordingId, listOfNotNull(transcriptMarkdown, storedMarkers).joinToString("\n\n"))
+                        if (dualMerged.speakers.isNotEmpty()) {
+                            repository.updateSpeakers(recordingId, dualMerged.speakers)
+                            if (dualMerged.remoteEmbeddings.isNotEmpty()) {
+                                voiceProfiles?.cacheSpeakerEmbeddings(recordingId, dualMerged.remoteEmbeddings)
+                            }
+                        }
+                    } else {
                     val transcription = transcribeWindowed(
                         asr = asr,
                         asrModel = asrModel,
@@ -453,6 +545,7 @@ class RecordingProcessor(
                         }
                         repository.updateSpeakers(recordingId, speakers)
                         voiceProfiles?.cacheSpeakerEmbeddings(recordingId, diarization.embeddings)
+                    }
                     }
                 }
             }
@@ -779,6 +872,7 @@ class RecordingProcessor(
         /** Bytes of PCM in the data chunk, clamped to the file (-1 if there is no data chunk). */
         val dataSize: Long,
         val sampleRateHz: Int,
+        val channels: Int = 1,
     )
 
     /**
@@ -787,9 +881,15 @@ class RecordingProcessor(
      * of the file" (a writer that never finished the header) unless another chunk header follows, which makes it an
      * empty data chunk.
      */
-    private fun locateWavPcmHeader(src: ModelStoreDir, fileLength: Long, checkCancelled: () -> Unit): WavPcmHeader {
+    private fun locateWavPcmHeader(
+        src: ModelStoreDir,
+        fileLength: Long,
+        allowStereoMeeting: Boolean = false,
+        checkCancelled: () -> Unit,
+    ): WavPcmHeader {
         var offset = 12L
         var sampleRate = 16_000
+        var wavChannels = 1
         var steps = 0
         while (offset + 8 <= fileLength && steps++ < MAX_WAV_CHUNKS) {
             checkCancelled()
@@ -801,16 +901,17 @@ class RecordingProcessor(
                 "fmt " -> if (body + 16 <= fileLength) {
                     val fmt = src.readRange(body, 16)
                     sampleRate = u32le(fmt, 4)
-                    // The data is copied as 16-bit mono PCM: any other layout would be transcribed as noise with a
-                    // "successful" job. Imports are normalized to 16-bit mono; this guards anything that is not.
+                    // The data is copied as 16-bit mono PCM (or 2-channel stereo for desktop meeting recordings).
                     val format = u16le(fmt, 0)
                     val channels = u16le(fmt, 2)
                     val bits = u16le(fmt, 14)
-                    if ((format != WAVE_FORMAT_PCM && format != WAVE_FORMAT_EXTENSIBLE) || channels != 1 || bits != 16) {
+                    val channelOk = channels == 1 || (allowStereoMeeting && channels == 2)
+                    if ((format != WAVE_FORMAT_PCM && format != WAVE_FORMAT_EXTENSIBLE) || !channelOk || bits != 16) {
                         throw IllegalArgumentException(
                             unsupportedAudioMessage("WAV, format $format, $channels channel(s), $bits-bit"),
                         )
                     }
+                    wavChannels = channels
                 }
                 "data" -> {
                     val rest = (fileLength - body).coerceAtLeast(0L)
@@ -819,12 +920,12 @@ class RecordingProcessor(
                         followedByAChunk(src, body, fileLength) -> 0L
                         else -> rest
                     }
-                    return WavPcmHeader(body, dataSize, sampleRate)
+                    return WavPcmHeader(body, dataSize, sampleRate, wavChannels)
                 }
             }
             offset = body + size + (size % 2)
         }
-        return WavPcmHeader(-1L, -1L, sampleRate)
+        return WavPcmHeader(-1L, -1L, sampleRate, wavChannels)
     }
 
     /** True when a plausible chunk header (printable id, size inside the file) starts at [at]. */

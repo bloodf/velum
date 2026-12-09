@@ -490,12 +490,24 @@ class AudioNormalizeDesktopTest {
     fun unsupported_compressed_formats_throw_informative_error() = runBlocking {
         withTempRoots { inputDir, outputDir ->
             val normalizer = AudioNormalizer(outputDir)
-            for (ext in listOf("mp3", "m4a", "flac", "amr", "webm")) {
+            val hasMacosAfconvert = System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true) &&
+                File("/usr/bin/afconvert").canExecute()
+            val unsupported = if (hasMacosAfconvert) listOf("amr", "webm") else listOf("mp3", "m4a", "flac", "amr", "webm")
+            for (ext in unsupported) {
                 val file = File(inputDir, "track.$ext").apply { writeBytes(ByteArray(100)) }
                 val error = assertFailsWith<IllegalStateException> {
                     normalizer.normalizeToWav(file.absolutePath, 16_000)
                 }
                 assertTrue(error.message!!.contains("Desktop build cannot decode $ext"))
+            }
+            if (hasMacosAfconvert) {
+                // Corrupt compressed files fail cleanly via afconvert rather than silently succeeding
+                for (ext in listOf("mp3", "m4a", "flac")) {
+                    val file = File(inputDir, "corrupt.$ext").apply { writeBytes(ByteArray(100)) }
+                    assertFailsWith<IllegalArgumentException> {
+                        normalizer.normalizeToWav(file.absolutePath, 16_000)
+                    }
+                }
             }
         }
     }

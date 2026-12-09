@@ -33,7 +33,7 @@ suspend fun reconcileInterruptedMicDrafts(
         val failed = mutableListOf<String>(); val deferred = mutableListOf<String>(); val protected = mutableListOf<String>()
         for (row in rows) {
             currentCoroutineContext().ensureActive()
-            if (row.source != "phone" || row.status != "recording" || row.duration_seconds != 0L || row.size_bytes != 0L ||
+            if ((row.source != "phone" && row.source != "desktop_meeting") || row.status != "recording" || row.duration_seconds != 0L || row.size_bytes != 0L ||
                 !TranscriptMarkers.spoken(row.transcript).isNullOrBlank() || !row.summary_markdown.isNullOrBlank()) continue
             fun active(): Boolean {
                 val state = container.micCapture.sessions.value
@@ -61,7 +61,7 @@ internal suspend fun startPhoneMicDraft(
     container: AppContainer,
     directory: String = recordingsDirectoryPath(),
     id: String = RecordingIds.newId(),
-    insertDraft: suspend (String) -> Unit = { container.createLocalRecording(source = "phone", status = "recording", id = it) },
+    insertDraft: suspend (String) -> Unit = { container.createLocalRecording(source = container.micCapture.recordingSource, status = "recording", id = it) },
     persistStarted: suspend (String, String) -> Unit = { recordingId, path -> container.repository.updateLocalPath(recordingId, path, 0, 0) },
 ): PhoneMicDraftStart {
     suspend fun reconcile() { reconcileInterruptedMicDrafts(container, directory, setOf(id)) }

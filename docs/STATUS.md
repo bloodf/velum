@@ -103,6 +103,14 @@ Phone-only / external (no Plaud required):
 - [x] Slack (Incoming Webhook) + Notion (internal integration token): manual send from a recording and AutoFlow `slack` / `notion`; docs in `docs/SLACK_NOTION.md` (#59, #61)
 - [ ] Google / Notion / Slack / Microsoft OAuth — blocked on owner client registration (#49/#50)
 
+### macOS Desktop Meeting App (#30–#34, #45)
+- [x] Native Swift helper (`tools/macos-helper/VelumMacosHelper.swift`, `:composeApp:buildMacosHelper`): ScreenCaptureKit system audio + AVFoundation mic synchronized 2-channel 16 kHz PCM16 WAV capture (`L = Mic / You`, `R = System Audio / Remote`), TCC permission checks, CoreAudio input device list, EventKit calendar + attendees, Security Keychain, and active meeting detection (`#30`, `#32`, `#33`)
+- [x] Dual-channel meeting speaker attribution (`DualChannelMeetingPipeline`, wired into `RecordingProcessor` for `source = "desktop_meeting"` and `DesktopMicCapture`): mic channel attributed to `You`, system audio channel diarized into remote speakers with voice-profile and calendar-attendee matching (`#30`, `#31`)
+- [x] macOS local STT (`LocalAsrRuntime.jvm.kt` sherpa-onnx CLI runner + `SherpaTokenSegmenter`, `StreamingTranscriberFactory.jvm.kt` chunked streaming transcriber) (`#31`)
+- [x] macOS Keychain `SecureStore` (`MacosKeychainStore`, default in `DesktopSecureStore`, closing desktop S15) + EventKit `MacosCalendarEventProvider` (`#32`, `#33`)
+- [x] Desktop UX parity: `/usr/bin/afconvert` normalization for mp3/m4a/aac/flac/caf/aiff, Compose Desktop `Tray` menu bar, startup orphan PCM spill sweep, locale fix, DMG packaging script (`scripts/build-macos-dmg.sh`), and `.github/workflows/release-macos.yml` (`#33`; Apple Developer ID signing/notarization secrets remain owner release step)
+- [x] Local read-only JSON-RPC 2.0 MCP server + CLI (`VelumMcpServer`, `VelumCli`: `list_recordings`, `search_recordings`, `get_recording`, `list_speakers`, `list_templates`) (`#34`)
+
 ### App surfaces
 - [x] Search (Files / Templates)
 - [x] Share / export Markdown (Android share sheet; desktop clipboard/file)

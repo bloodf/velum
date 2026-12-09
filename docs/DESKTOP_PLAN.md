@@ -1,6 +1,8 @@
 # Velum desktop plan
 
-**Current scope — owner decision, 2026-11-05 ([#29](https://github.com/bloodf/velum/issues/29)):** desktop targets **macOS only in this phase**. Android remains the priority; independent desktop work may proceed without delaying Android. Windows is deferred, and iOS follows the Android-first phase. This acknowledgement does not establish Android M1, macOS runtime acceptance, or release readiness.
+**Current scope — owner decision, 2026-11-05 ([#29](https://github.com/bloodf/velum/issues/29)):** desktop targets **macOS only in this phase**. Android remains the priority; independent desktop work may proceed without delaying Android. Windows is deferred, and iOS follows the Android-first phase.
+
+**Implementation status (2026-12-09):** `#30` (ScreenCaptureKit system audio + mic dual-channel WAV capture + `DualChannelMeetingPipeline` speaker attribution), `#31` (macOS sherpa-onnx local STT + chunked streaming), `#32` (meeting detection + EventKit calendar/attendees), `#33` (macOS Keychain S15 closure, `afconvert` audio normalization, Tray menu bar, orphan spill sweep, DMG script + release workflow), and `#34` (local read-only JSON-RPC 2.0 MCP server + CLI) are implemented and verified on macOS arm64. Apple Developer ID signing and notarization secrets remain an owner release step.
 
 The research below maps ideas from [anarlog](https://github.com/fastrepl/anarlog) and the [MeetingMint / offline note-taker Medium article](https://medium.com/data-science-collective/i-built-an-self-hosted-ai-meeting-note-taker-that-runs-100-offline-heres-how-you-can-too-d110b7ef0b95) onto Velum’s existing KMP modules. Windows and Linux references are retained as future research, not current delivery criteria.
 
