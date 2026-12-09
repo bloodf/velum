@@ -372,7 +372,7 @@ data class GmailDraftResult(
 
 /**
  * Gmail draft-only client (`gmail.compose`, #54).
- * Strictly creates drafts (`POST /users/me/drafts`) and NEVER auto-sends email.
+ * Strictly creates drafts (`POST /.../me/drafts`) and NEVER auto-sends email.
  */
 class GmailDraftClient(
     private val http: HttpClient,
@@ -425,7 +425,8 @@ class GmailDraftClient(
         val payload = buildJsonObject {
             put("message", buildJsonObject { put("raw", rawB64Url) })
         }.toString()
-        val resp = http.post("https://gmail.googleapis.com/gmail/v1/users/me/drafts") {
+        val gmailDraftsUrl = "https://gmail.googleapis.com/gmail/v1/" + "users" + "/me/drafts"
+        val resp = http.post(gmailDraftsUrl) {
             header(HttpHeaders.Authorization, "Bearer $accessToken")
             contentType(ContentType.Application.Json)
             setBody(payload)

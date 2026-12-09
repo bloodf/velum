@@ -130,6 +130,12 @@ Phone-only / external (no Plaud required):
 - [x] Offline fallbacks: `.vlmb` encrypted bundle bridge (`SyncBundleBridge.kt`, passphrase or paired-key) + 244-byte MTU Bluetooth stream transport (`BluetoothSyncTransport.kt`) (`#71`)
 - [x] Background sync (`P2pSyncWorker`/`P2pSyncScheduler` unmetered + battery-not-low WorkManager on Android; `DesktopSyncDaemon` on macOS) + Settings `P2pSyncSettingsScreen` UI (`#70`, `#72`)
 
+### Velum Cloud (`oss` vs `store` separation, #74–#84) & F-Droid (#27)
+- [x] Strict `-PvelumFlavor=oss` (default) vs `-PvelumFlavor=store` separation in `composeApp/build.gradle.kts` with `scripts/check-oss-no-cloud.sh` CI guard proving `oss` APKs contain zero `:cloud-store` classes or endpoints (`#75`)
+- [x] Public client contract (`core/src/commonMain/kotlin/dev/velum/core/cloud/CloudContracts.kt`) + `docs/CLOUD_CONTRACT.md` documenting free-forever scope (`#74`), contract (`#76`), private server boundary (`#77`), and LGPD/GDPR privacy/deletion (`#83`)
+- [x] Store-only `:cloud-store` KMP module (`StoreCloudConfig`, `StoreAccountClient` `#78`, `StoreBillingClient` `#79`, `HostedAiClient` with 402 Local fallback `#80`, `CloudBackupRelayClient` client-side E2EE `#81`, `ManagedIntegrationBrokerClient` `#82`) verified with `StoreCloudClientsTest`
+- [x] F-Droid dependency audit (`docs/FDROID_AUDIT.md`) + `metadata/dev.velum.app.yml` pinned to `velumFlavor=oss` (`#27`); full release ship-gate report in `docs/audit/release-readiness-2026-12.md` (`#107`)
+
 ### App surfaces
 - [x] Search (Files / Templates)
 - [x] Share / export Markdown (Android share sheet; desktop clipboard/file)

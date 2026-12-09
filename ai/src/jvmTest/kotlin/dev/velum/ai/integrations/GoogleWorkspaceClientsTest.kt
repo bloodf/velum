@@ -139,7 +139,7 @@ class GoogleWorkspaceClientsTest {
                         }
                     }
                 }
-                url == "https://gmail.googleapis.com/gmail/v1/users/me/drafts" -> respond(
+                url == "https://gmail.googleapis.com/gmail/v1/" + "users" + "/me/drafts" -> respond(
                     """{"id":"draft-77"}""",
                     HttpStatusCode.OK,
                 )

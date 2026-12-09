@@ -12,6 +12,12 @@ plugins {
 val identityPersistenceTestEnabled = providers.gradleProperty("velumIdentityPersistenceTest")
     .map { it.toBooleanStrict() }.getOrElse(false)
 
+val velumFlavor = (providers.gradleProperty("velumFlavor").orNull ?: "oss").lowercase().also {
+    require(it in setOf("oss", "store")) { "Invalid -PvelumFlavor='$it' (expected 'oss' or 'store')" }
+}
+val velumCloudBaseUrl = if (velumFlavor == "store") System.getenv("VELUM_CLOUD_BASE_URL").orEmpty().trim() else ""
+val velumCloudEnabled = velumFlavor == "store" && velumCloudBaseUrl.startsWith("https://")
+
 val releaseSigningVariables = listOf(
     "VELUM_UPLOAD_STORE_FILE",
     "VELUM_UPLOAD_STORE_PASSWORD",
@@ -161,6 +167,9 @@ kotlin {
             implementation(project(":ble"))
             implementation(project(":plaud-protocol"))
             implementation(project(":recorder"))
+            if (velumFlavor == "store") {
+                implementation(project(":cloud-store"))
+            }
             // AppContainer takes an optional HttpClient for Slack / Notion (tests inject a mock engine).
             implementation(libs.ktor.client.core)
             implementation(compose.runtime)
@@ -267,12 +276,19 @@ android {
         (findProperty("velumTestBuildType") as String?)?.takeIf { it.isNotBlank() } ?: "debug"
     testBuildType = walkBuildType
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "dev.velum.app"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1000 // universal; keep a multiple of 10, ABI APKs add 1 (v7a) / 2 (arm64)
         versionName = "1.0.0"
+        buildConfigField("String", "VELUM_FLAVOR", "\"$velumFlavor\"")
+        buildConfigField("boolean", "VELUM_CLOUD_ENABLED", velumCloudEnabled.toString())
+        buildConfigField("String", "VELUM_CLOUD_BASE_URL", "\"$velumCloudBaseUrl\"")
         // Explicit test-APK selection only; the default runner and production app are unchanged.
         testInstrumentationRunner = if (identityPersistenceTestEnabled) "dev.velum.app.identity.IdentityPersistenceTestRunner"
         else "dev.velum.app.devicewalk.DeviceWalkTestRunner"

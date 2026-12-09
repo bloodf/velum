@@ -28,6 +28,7 @@ Builds:
       - yes
     gradleprops:
       - velum.unsignedRelease=true
+      - velumFlavor=oss
     output: build/outputs/apk/release/composeApp-release-unsigned.apk
 
 AutoUpdateMode: Version
