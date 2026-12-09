@@ -101,7 +101,9 @@ Phone-only / external (no Plaud required):
 - [x] Obsidian / local folder: SAF picker + persistable URI; Markdown + YAML frontmatter (`MarkdownNoteExport`); AutoFlow `folder_export`
 - [x] Webhook: HTTPS URL + optional HMAC-SHA256 (`X-Velum-Signature`); schema v1 + retries; docs in `docs/WEBHOOK.md`; AutoFlow `webhook`
 - [x] Slack (Incoming Webhook) + Notion (internal integration token): manual send from a recording and AutoFlow `slack` / `notion`; docs in `docs/SLACK_NOTION.md` (#59, #61)
-- [ ] Google / Notion / Slack / Microsoft OAuth — blocked on owner client registration (#49/#50)
+- [x] On-device OAuth 2.0 + PKCE (S256) engine (`OAuthPkce.kt`, `MultiProviderOAuthStore`, `OAuthTokenClient`) with user-supplied client ID override (`VELUM_GOOGLE_CLIENT_ID`, `VELUM_MICROSOFT_CLIENT_ID`; setup guide in `docs/OAUTH_SETUP.md`) (`#49`, `#50`)
+- [x] Google Workspace clients (`GoogleCalendarClient` with offline device fallback, `GoogleDocsExporter`, `GoogleDriveExporter` resumable 308 upload, `GmailDraftClient` draft-only) and Microsoft 365 Graph clients (`OutlookCalendarClient`, `OneDriveExporter` resumable upload session, `OneNoteExporter`, `TeamsPoster` confirmation-guarded), all verified with Ktor `MockEngine` tests (`#51`–`#58`)
+- [ ] Owner: register official Google Cloud OAuth client (`#49`) and Azure Entra app (`#50`) — OAuth rows stay hidden in `IntegrationRegistry` until configured
 
 ### macOS Desktop Meeting App (#30–#34, #45)
 - [x] Native Swift helper (`tools/macos-helper/VelumMacosHelper.swift`, `:composeApp:buildMacosHelper`): ScreenCaptureKit system audio + AVFoundation mic synchronized 2-channel 16 kHz PCM16 WAV capture (`L = Mic / You`, `R = System Audio / Remote`), TCC permission checks, CoreAudio input device list, EventKit calendar + attendees, Security Keychain, and active meeting detection (`#30`, `#32`, `#33`)

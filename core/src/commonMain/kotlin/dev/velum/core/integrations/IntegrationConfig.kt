@@ -9,23 +9,42 @@ package dev.velum.core.integrations
 data class IntegrationConfig(
     val googleCalendarClientId: String? = null,
     val googleCalendarRedirectUri: String = DEFAULT_GOOGLE_REDIRECT,
+    val microsoftClientId: String? = null,
+    val microsoftTenant: String = DEFAULT_MICROSOFT_TENANT,
+    val microsoftRedirectUri: String = DEFAULT_MICROSOFT_REDIRECT,
 ) {
     fun googleCalendarReady(): Boolean = !googleCalendarClientId.isNullOrBlank()
+    fun googleWorkspaceReady(): Boolean = googleCalendarReady()
+    fun microsoft365Ready(): Boolean = !microsoftClientId.isNullOrBlank()
 
     companion object {
         const val DEFAULT_GOOGLE_REDIRECT = "dev.velum.app:/oauth2redirect"
+        const val DEFAULT_MICROSOFT_REDIRECT = "msauth.dev.velum.app://auth"
+        const val DEFAULT_MICROSOFT_TENANT = "common"
 
         /**
          * Resolve from a key lookup (process env on JVM/Android, empty on other targets).
+         * Supports user-supplied client ID overrides (#49, #50).
          */
         fun fromEnv(getenv: (String) -> String?): IntegrationConfig = IntegrationConfig(
-            googleCalendarClientId = getenv("VELUM_GOOGLE_CALENDAR_CLIENT_ID")
+            googleCalendarClientId = (getenv("VELUM_GOOGLE_CLIENT_ID") ?: getenv("VELUM_GOOGLE_CALENDAR_CLIENT_ID"))
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() },
-            googleCalendarRedirectUri = getenv("VELUM_GOOGLE_CALENDAR_REDIRECT_URI")
+            googleCalendarRedirectUri = (getenv("VELUM_GOOGLE_REDIRECT_URI") ?: getenv("VELUM_GOOGLE_CALENDAR_REDIRECT_URI"))
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
                 ?: DEFAULT_GOOGLE_REDIRECT,
+            microsoftClientId = getenv("VELUM_MICROSOFT_CLIENT_ID")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() },
+            microsoftTenant = getenv("VELUM_MICROSOFT_TENANT")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_MICROSOFT_TENANT,
+            microsoftRedirectUri = getenv("VELUM_MICROSOFT_REDIRECT_URI")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_MICROSOFT_REDIRECT,
         )
 
         fun defaults(): IntegrationConfig = IntegrationConfig()

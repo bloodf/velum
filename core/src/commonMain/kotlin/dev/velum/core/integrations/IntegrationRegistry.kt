@@ -15,6 +15,8 @@ enum class IntegrationId(val stored: String) {
     Webhook("webhook"),
     Slack("slack"),
     Notion("notion"),
+    GoogleWorkspace("google_workspace"),
+    Microsoft365("microsoft_365"),
 }
 
 data class IntegrationEntry(
@@ -30,6 +32,9 @@ class IntegrationRegistry(
     private val googleCalendarClientConfigured: Boolean = false,
     private val slack: SlackSettingsStore? = null,
     private val notion: NotionSettingsStore? = null,
+    private val microsoft365ClientConfigured: Boolean = false,
+    private val googleConnected: suspend () -> Boolean = { false },
+    private val microsoftConnected: suspend () -> Boolean = { false },
 ) {
     // The configured-checks read SharedPreferences / the secure store: never run them on the caller's (main) thread.
     /**
@@ -77,9 +82,24 @@ class IntegrationRegistry(
                 ),
             )
         }
-        // OAuth providers intentionally absent when client ID missing — no placeholder rows.
+        // OAuth providers intentionally absent when client ID missing — no placeholder rows (#49, #50).
         if (googleCalendarClientConfigured) {
-            // Skeleton only; Connect UI ships with AppAuth in a follow-up once registered.
+            add(
+                IntegrationEntry(
+                    id = IntegrationId.GoogleWorkspace,
+                    configured = googleConnected(),
+                    capabilities = setOf("google_calendar", "google_docs", "google_drive", "gmail_draft"),
+                ),
+            )
+        }
+        if (microsoft365ClientConfigured) {
+            add(
+                IntegrationEntry(
+                    id = IntegrationId.Microsoft365,
+                    configured = microsoftConnected(),
+                    capabilities = setOf("outlook_calendar", "onedrive", "onenote", "teams_post"),
+                ),
+            )
         }
     } }
 
