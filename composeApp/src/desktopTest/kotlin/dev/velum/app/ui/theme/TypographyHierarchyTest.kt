@@ -121,4 +121,24 @@ class TypographyHierarchyTest {
             )
         }
     }
+
+    @Test
+    fun noLegacyFontWeightThinInUiSources() {
+        val uiDir = listOf(
+            File("src/commonMain/kotlin/dev/velum/app/ui"),
+            File("composeApp/src/commonMain/kotlin/dev/velum/app/ui"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Could not locate commonMain ui directory from ${File(".").absolutePath}")
+
+        val offenders = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.readText().contains("FontWeight.Thin") }
+            .map { it.relativeTo(uiDir).path }
+            .toList()
+
+        assertTrue(
+            offenders.isEmpty(),
+            "Found legacy FontWeight.Thin in UI sources: $offenders",
+        )
+    }
 }

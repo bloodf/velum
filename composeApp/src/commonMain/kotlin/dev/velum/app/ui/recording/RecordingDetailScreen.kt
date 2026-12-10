@@ -42,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -2362,8 +2363,7 @@ fun GenerateSheetContent(
     Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
         Text(
             if (auto) strings.generateAuto else strings.generateCustom,
-            fontWeight = FontWeight.Thin,
-            fontSize = 26.sp,
+            style = MaterialTheme.typography.headlineLarge,
             color = VelumInk,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )

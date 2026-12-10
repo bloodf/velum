@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -139,8 +140,7 @@ fun AutoFlowListScreen(
         Spacer(Modifier.height(12.dp))
         Text(
             strings.autoFlow,
-            fontWeight = FontWeight.Thin,
-            fontSize = 32.sp,
+            style = MaterialTheme.typography.displayLarge,
             color = VelumInk,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
@@ -148,8 +148,7 @@ fun AutoFlowListScreen(
         Text(
             strings.autoFlowSubtitle,
             color = VelumInkSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 28.dp),
         )
