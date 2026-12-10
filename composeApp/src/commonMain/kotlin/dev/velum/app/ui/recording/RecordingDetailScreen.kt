@@ -116,13 +116,18 @@ import dev.velum.app.ui.components.ThinDivider
 import dev.velum.app.ui.markdown.MarkdownPreview
 import dev.velum.app.ui.mindmap.MindMapView
 import dev.velum.app.ui.mindmap.buildMindMap
+import dev.velum.app.ui.motion.ShimmerBox
 import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumBlack
+import dev.velum.app.ui.theme.VelumCaution
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
 import dev.velum.app.ui.theme.VelumSurface
+import dev.velum.app.ui.theme.VelumSurfaceVariant
+import dev.velum.app.ui.theme.velumType
 import dev.velum.core.data.epochSecondsNow
 import dev.velum.core.db.Summary_version
 import dev.velum.core.db.Template
@@ -445,7 +450,7 @@ fun RecordingDetailScreen(
         if (pausedThermal) {
             Text(
                 strings.pausedThermal,
-                color = Color(0xFFB45309),
+                color = VelumCaution,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
@@ -454,7 +459,7 @@ fun RecordingDetailScreen(
         strings.processingWarningText(recording?.processing_warning)?.let { warning ->
             Text(
                 warning,
-                color = Color(0xFFB45309),
+                color = VelumCaution,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
@@ -464,7 +469,7 @@ fun RecordingDetailScreen(
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Text(
                     strings.ux.failedProcessing,
-                    color = Color(0xFFB45309),
+                    color = VelumCaution,
                     fontSize = 14.sp,
                 )
                 processingFailureText(lastFailure, strings)?.let {
@@ -718,7 +723,7 @@ fun RecordingDetailScreen(
                 )
                 askError?.let {
                     Spacer(Modifier.height(8.dp))
-                    Text(it, color = Color(0xFFFF3B30), fontSize = 13.sp)
+                    Text(it, color = VelumDestructive, fontSize = 13.sp)
                 }
                 askAnswer?.let { answer ->
                     Spacer(Modifier.height(12.dp))
@@ -1161,7 +1166,7 @@ private fun SourcesPane(
         if (!playbackHint.isNullOrBlank()) {
             Text(
                 playbackHint,
-                color = Color(0xFFB45309),
+                color = VelumCaution,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
@@ -1818,7 +1823,7 @@ private fun NotesPane(
             if (!processError.isNullOrBlank()) {
                 Text(
                     processError,
-                    color = Color(0xFFFF3B30),
+                    color = VelumDestructive,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
@@ -2019,14 +2024,14 @@ private fun PlayerBar(
     ) {
         HorizontalDivider(color = VelumDivider, thickness = 0.5.dp)
         Spacer(Modifier.height(10.dp))
-        Text(durationLabel, color = VelumInkSecondary, fontSize = 12.sp)
+        Text(durationLabel, style = velumType().monoMeta)
         Spacer(Modifier.height(8.dp))
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
                 .height(36.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFFF2F2F7))
+                .background(VelumSurfaceVariant)
                 .semantics { contentDescription = strings.ux.waveformA11y }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
@@ -2073,7 +2078,7 @@ private fun PlayerBar(
                 Modifier
                     .defaultMinSize(48.dp, 48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFF2F2F7))
+                    .background(VelumSurfaceVariant)
                     .clickable(enabled = enabled, onClick = onPlayPause),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2161,23 +2166,27 @@ private fun GeneratingBody() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         repeat(4) { i ->
-            Box(
-                Modifier
+            ShimmerBox(
+                baseColor = VelumDivider,
+                modifier = Modifier
                     .fillMaxWidth(0.9f - i * 0.12f)
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFFE8E8ED)),
+                    .height(12.dp),
+                cornerRadius = 6.dp,
             )
             Spacer(Modifier.height(14.dp))
         }
         Spacer(Modifier.height(24.dp))
-        Text(strings.generating, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = VelumInk)
+        Text(
+            strings.generating,
+            style = MaterialTheme.typography.titleLarge,
+            color = VelumInk,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
         Spacer(Modifier.height(8.dp))
         Text(
             strings.generatingSubtitle,
             color = VelumInkSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

@@ -57,9 +57,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +86,7 @@ import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnWarningContainer
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.VelumWarningContainer
 import dev.velum.app.ui.theme.velumType
@@ -298,16 +302,20 @@ fun FilesScreen(
             Text(
                 strings.ux.searchUnavailable,
                 color = VelumInkSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         if (searchQuery.isNotBlank()) {
             Text(
                 countText(visible.size, strings.searchResultsCountOne, strings.searchResultsCount),
                 color = VelumInkSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -604,7 +612,7 @@ private fun RecordingRow(
             ) {
                 if (rec.status == "recording" || rec.status == "processing" || rec.status == "queued") {
                     PulsingStatusDot(
-                        color = if (rec.status == "recording") androidx.compose.ui.graphics.Color(0xFFFF3B30) else VelumInk,
+                        color = if (rec.status == "recording") VelumDestructive else VelumInk,
                         size = 8.dp,
                     )
                 }
@@ -620,7 +628,7 @@ private fun RecordingRow(
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "$timeLabel | ${LibraryListLogic.durationLabel(rec.duration_seconds, strings)}",
+                    "$timeLabel · ${LibraryListLogic.durationLabel(rec.duration_seconds, strings)}",
                     style = velumType().monoMeta,
                 )
                 Spacer(Modifier.width(8.dp))

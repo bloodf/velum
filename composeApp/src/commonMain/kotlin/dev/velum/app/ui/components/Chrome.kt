@@ -31,9 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,10 +44,12 @@ import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.motion.pressableScale
 import dev.velum.app.ui.theme.VelumBlack
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
+import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 
 @Composable
@@ -115,7 +120,9 @@ fun ScreenTopBar(
             text = title,
             color = VelumInk,
             style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         Box(modifier = Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) {
@@ -130,7 +137,9 @@ fun SectionLabel(text: String) {
         text = text.uppercase(),
         color = VelumInkSecondary,
         style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        modifier = Modifier
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .semantics { heading() },
     )
 }
 
@@ -138,10 +147,12 @@ fun SectionLabel(text: String) {
 fun SuggestionChip(text: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .border(1.dp, VelumDivider, RoundedCornerShape(20.dp))
-            .clip(RoundedCornerShape(20.dp))
-            .pressableScale(haptic = false, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .defaultMinSize(minHeight = 44.dp)
+            .border(1.dp, VelumDivider, VelumShapes.Pill)
+            .clip(VelumShapes.Pill)
+            .pressableScale(haptic = false, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(text, color = VelumInk, style = MaterialTheme.typography.labelMedium)
     }
@@ -154,16 +165,16 @@ fun OutlineActionButton(
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
 ) {
-    val border = if (destructive) Color(0xFFFF6B5A) else VelumDivider
-    val tint = if (destructive) Color(0xFFFF6B5A) else VelumInk
+    val border = if (destructive) VelumDestructive else VelumDivider
+    val tint = if (destructive) VelumDestructive else VelumInk
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .clip(VelumShapes.Control)
+            .border(1.dp, border, VelumShapes.Control)
             .background(VelumSurface)
-            .pressableScale(haptic = true, onClick = onClick),
+            .pressableScale(haptic = true, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = tint, style = MaterialTheme.typography.labelLarge)
@@ -247,10 +258,12 @@ fun EmptyState(
 fun SmallEditPill(text: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+            .clip(VelumShapes.Badge)
             .background(VelumBlack)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(text, color = VelumOnBlack, style = MaterialTheme.typography.labelSmall)
     }

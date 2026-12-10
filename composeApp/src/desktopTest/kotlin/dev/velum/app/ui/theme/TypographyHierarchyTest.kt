@@ -2,6 +2,7 @@ package dev.velum.app.ui.theme
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import dev.velum.app.ui.motion.Motion
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -140,5 +141,14 @@ class TypographyHierarchyTest {
             offenders.isEmpty(),
             "Found legacy FontWeight.Thin in UI sources: $offenders",
         )
+    }
+
+    @Test
+    fun motionTokensFollowKowalskiAsymmetricTiming() {
+        assertTrue(Motion.ExitMs < Motion.OverlayMs, "Exit duration should be faster than enter")
+        assertTrue(Motion.NavExitMs < Motion.NavMs, "Nav exit should be faster than nav enter")
+        assertTrue(Motion.SheetMs < 300, "UI chrome motion must stay under 300ms")
+        assertTrue(Motion.EnterScaleFrom >= 0.9f, "Enter scale must never collapse to 0")
+        assertTrue(Motion.PressScale >= 0.95f, "Press feedback scale should stay subtle")
     }
 }

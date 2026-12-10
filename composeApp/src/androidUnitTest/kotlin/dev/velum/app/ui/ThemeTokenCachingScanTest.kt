@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
  */
 class ThemeTokenCachingScanTest {
     private val token = Regex(
-        """\bVelum(Bg|Surface|Ink|InkSecondary|Divider|Black|OnBlack|DisabledFill|OnDisabled|WarningContainer|OnWarningContainer|AiPurple|AiCyan)\b|\bAiGradientBrush\b|\bVelumTokenBridge\b""",
+        """\bVelum(Bg|Surface|SurfaceVariant|SurfaceElevated|AccentSubtle|Ink|InkSecondary|Divider|Black|OnBlack|DisabledFill|OnDisabled|WarningContainer|OnWarningContainer|Destructive|Positive|Caution|AiPurple|AiCyan)\b|\bAiGradientBrush\b|\bVelumTokenBridge\b""",
     )
     private val stateOfToken = Regex("""mutableStateOf\(\s*Velum""")
     private val cachingBlock = Regex("""\b(remember|rememberSaveable|derivedStateOf|lazy)\b\s*(\([^)]*\))?\s*\{""")

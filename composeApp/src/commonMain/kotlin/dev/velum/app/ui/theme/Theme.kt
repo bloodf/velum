@@ -1,6 +1,7 @@
 package dev.velum.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.velum.app.resources.Res
 import dev.velum.app.resources.ibm_plex_mono_medium
@@ -52,6 +54,12 @@ data class VelumColors(
     val surfaceElevated: Color = surface,
     /** Tonal pill fill for active badges/protocol chips. */
     val accentSubtle: Color = surfaceVariant,
+    /** Destructive action & error ink (≥4.5:1 AA on bg and surface). */
+    val destructive: Color = Color(0xFFC81E1E),
+    /** Positive / connected / synced status ink (≥4.5:1 AA on bg and surface). */
+    val positive: Color = Color(0xFF157347),
+    /** Caution / advisory status ink (≥4.5:1 AA on bg and surface). */
+    val caution: Color = Color(0xFF9A3412),
 )
 
 /** Light palette. Secondary ink ≥4.5:1 on white (#6C6C70 ≈ 5.3:1). */
@@ -72,6 +80,9 @@ val LightVelumColors = VelumColors(
     aiCyan = Color(0xFF22D3EE),
     surfaceElevated = Color(0xFFFFFFFF),
     accentSubtle = Color(0xFFEEEEF3),
+    destructive = Color(0xFFC81E1E),
+    positive = Color(0xFF157347),
+    caution = Color(0xFF9A3412),
 )
 
 /** Dark surfaces: charcoal, not purple glow. Secondary ≥4.5:1 on #121212. */
@@ -92,6 +103,9 @@ val DarkVelumColors = VelumColors(
     aiCyan = Color(0xFF67E8F9),
     surfaceElevated = Color(0xFF242426),
     accentSubtle = Color(0xFF2C2C30),
+    destructive = Color(0xFFFF6961),
+    positive = Color(0xFF4ADE80),
+    caution = Color(0xFFFFB74A),
 )
 
 val LocalVelumColors = staticCompositionLocalOf { LightVelumColors }
@@ -122,6 +136,20 @@ val VelumAiPurple: Color get() = VelumTokenBridge.current.aiPurple
 val VelumAiCyan: Color get() = VelumTokenBridge.current.aiCyan
 val VelumSurfaceElevated: Color get() = VelumTokenBridge.current.surfaceElevated
 val VelumAccentSubtle: Color get() = VelumTokenBridge.current.accentSubtle
+val VelumDestructive: Color get() = VelumTokenBridge.current.destructive
+val VelumPositive: Color get() = VelumTokenBridge.current.positive
+val VelumCaution: Color get() = VelumTokenBridge.current.caution
+val VelumSurfaceVariant: Color get() = VelumTokenBridge.current.surfaceVariant
+
+/** Shape Consistency Lock: standardized corner-radius scale across all controls and surfaces. */
+object VelumShapes {
+    val Badge = RoundedCornerShape(8.dp)
+    val Input = RoundedCornerShape(10.dp)
+    val Control = RoundedCornerShape(12.dp)
+    val Card = RoundedCornerShape(16.dp)
+    val Pill = RoundedCornerShape(20.dp)
+    val Sheet = RoundedCornerShape(20.dp)
+}
 
 @Composable
 @ReadOnlyComposable
@@ -143,7 +171,7 @@ private val lightScheme = lightColorScheme(
     onSurfaceVariant = LightVelumColors.inkSecondary,
     outline = LightVelumColors.divider,
     surfaceVariant = LightVelumColors.surfaceVariant,
-    error = Color(0xFFFF3B30),
+    error = LightVelumColors.destructive,
     onError = Color.White,
     errorContainer = LightVelumColors.warningContainer,
     onErrorContainer = LightVelumColors.onWarningContainer,
@@ -165,7 +193,7 @@ private val darkScheme = darkColorScheme(
     onSurfaceVariant = DarkVelumColors.inkSecondary,
     outline = DarkVelumColors.divider,
     surfaceVariant = DarkVelumColors.surfaceVariant,
-    error = Color(0xFFFF453A),
+    error = DarkVelumColors.destructive,
     onError = Color(0xFF121212),
     errorContainer = DarkVelumColors.warningContainer,
     onErrorContainer = DarkVelumColors.onWarningContainer,

@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.platform.HapticKind
@@ -164,6 +165,7 @@ private fun TabIcon(
             .clickable(role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics {
                 this.contentDescription = contentDescription
+                this.selected = selected
                 role = Role.Tab
                 onClick {
                     onClick()

@@ -47,6 +47,7 @@ import dev.velum.app.ui.components.LocalModelMissingDialog
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.components.SectionLabel
+import dev.velum.app.ui.components.SettingsSkeleton
 import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumBlack
 import dev.velum.app.ui.theme.VelumDivider
@@ -127,7 +128,7 @@ fun AiProcessingScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             if (!modelsInitialized) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.padding(20.dp))
+                SettingsSkeleton()
             }
             if (missingLocal.isNotEmpty()) {
                 val first = missingLocal.first()

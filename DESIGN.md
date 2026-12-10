@@ -4,8 +4,11 @@
 Flat, monochrome editorial UI grounded in paper-white (`#F9F9F9` / `#FFFFFF`) and charcoal (`#121212` / `#1C1C1E`), inspired by precision audio hardware and print typography. Color is reserved for status semantics and restrained AI accents (`aiPurple` / `aiCyan`).
 
 ## Colors
-- **Light (`LightVelumColors`)**: `bg #F9F9F9`, `surface #FFFFFF`, `surfaceVariant #F2F2F7`, `accentSubtle #EEEEF3`, `ink #000000`, `inkSecondary #6C6C70` (≥4.5:1 AA), `divider #E5E5EA`, `black #000000` / `onBlack #FFFFFF`, `warningContainer #FFF7ED` / `onWarningContainer #9A3412`, `aiPurple #8B5CF6`, `aiCyan #22D3EE`.
-- **Dark (`DarkVelumColors`)**: `bg #121212`, `surface #1C1C1E`, `surfaceElevated #242426`, `surfaceVariant #2C2C2E`, `accentSubtle #2C2C30`, `ink #F5F5F7`, `inkSecondary #AEAEB2` (≥4.5:1 AA), `divider #38383A`, `black #F5F5F7` / `onBlack #121212`, `warningContainer #3B2A1A` / `onWarningContainer #FFB74A`, `aiPurple #A78BFA`, `aiCyan #67E8F9`.
+- **Light (`LightVelumColors`)**: `bg #F9F9F9`, `surface #FFFFFF`, `surfaceVariant #F2F2F7`, `accentSubtle #EEEEF3`, `ink #000000`, `inkSecondary #6C6C70` (≥4.5:1 AA), `divider #E5E5EA`, `black #000000` / `onBlack #FFFFFF`, `destructive #C81E1E`, `positive #157347`, `caution #9A3412`, `warningContainer #FFF7ED` / `onWarningContainer #9A3412`, `aiPurple #8B5CF6`, `aiCyan #22D3EE`.
+- **Dark (`DarkVelumColors`)**: `bg #121212`, `surface #1C1C1E`, `surfaceElevated #242426`, `surfaceVariant #2C2C2E`, `accentSubtle #2C2C30`, `ink #F5F5F7`, `inkSecondary #AEAEB2` (≥4.5:1 AA), `divider #38383A`, `black #F5F5F7` / `onBlack #121212`, `destructive #FF6961`, `positive #4ADE80`, `caution #FFB74A`, `warningContainer #3B2A1A` / `onWarningContainer #FFB74A`, `aiPurple #A78BFA`, `aiCyan #67E8F9`.
+
+## Shapes (`VelumShapes`)
+`Badge` 8dp · `Input` 10dp · `Control` 12dp · `Card` 16dp · `Pill` 20dp · `Sheet` 20dp.
 
 ## Typography
 Bundled SIL OFL-1.1 brand fonts in `composeApp/src/commonMain/composeResources/font/` (matching `website/`):

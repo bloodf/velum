@@ -55,10 +55,13 @@ import dev.velum.app.platform.rememberPermissionRequester
 import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
+import dev.velum.app.ui.components.SettingsSkeleton
 import dev.velum.app.ui.theme.VelumBg
+import dev.velum.app.ui.theme.VelumCaution
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnWarningContainer
+import dev.velum.app.ui.theme.VelumPositive
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.velumColors
 import dev.velum.core.calendar.CalendarLookupResult
@@ -85,7 +88,7 @@ fun IntegrationsScreen(
                 Text(strings.ux.secureStorageUnavailable, modifier = Modifier.padding(20.dp), color = VelumInk)
                 OutlineButton(strings.ux.retryProcessing, { container.settingsViewModel.reloadSettings() }, Modifier.padding(20.dp))
             } else {
-                CircularProgressIndicator(Modifier.padding(20.dp))
+                SettingsSkeleton()
             }
         }
         return
@@ -230,7 +233,7 @@ fun IntegrationsScreen(
                 status = statusLabel,
                 statusColor = when (statusTone) {
                     StatusTone.Neutral -> palette.inkSecondary
-                    StatusTone.Ok -> Color(0xFF15803D)
+                    StatusTone.Ok -> VelumPositive
                     StatusTone.Warn -> palette.onWarningContainer
                 },
             ) {
@@ -262,7 +265,7 @@ fun IntegrationsScreen(
                 } else {
                     strings.ux.folderExportConfigured
                 },
-                statusColor = if (folderUri.isNullOrBlank()) palette.inkSecondary else Color(0xFF15803D),
+                statusColor = if (folderUri.isNullOrBlank()) palette.inkSecondary else VelumPositive,
             ) {
                 Spacer(Modifier.height(12.dp))
                 BlackButton(strings.ux.folderExportPick, pickExportFolder)
@@ -277,7 +280,7 @@ fun IntegrationsScreen(
             Spacer(Modifier.height(12.dp))
             IntegrationCard(
                 icon = Icons.Outlined.Share,
-                iconTint = Color(0xFFB45309),
+                iconTint = VelumCaution,
                 title = strings.ux.webhookTitle,
                 body = strings.ux.webhookHint,
                 status = if (webhookConfigured) {
@@ -285,7 +288,7 @@ fun IntegrationsScreen(
                 } else {
                     strings.oauthDisconnected
                 },
-                statusColor = if (webhookConfigured) Color(0xFF15803D) else palette.inkSecondary,
+                statusColor = if (webhookConfigured) VelumPositive else palette.inkSecondary,
             ) {
                 Spacer(Modifier.height(12.dp))
                 Text(strings.ux.webhookUrl, color = VelumInkSecondary, fontSize = 13.sp)
@@ -392,7 +395,7 @@ fun IntegrationsScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         msg,
-                        color = if (webhookMessageOk) Color(0xFF15803D) else VelumOnWarningContainer,
+                        color = if (webhookMessageOk) VelumPositive else VelumOnWarningContainer,
                         fontSize = 13.sp,
                     )
                 }

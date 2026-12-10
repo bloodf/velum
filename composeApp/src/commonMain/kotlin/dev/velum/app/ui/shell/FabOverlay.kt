@@ -46,8 +46,10 @@ import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.motion.PulsingStatusDot
 import dev.velum.app.ui.motion.pressableScale
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
+import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 
 @Composable
@@ -78,9 +80,9 @@ fun FabOverlay(
         exit = if (reduce) {
             fadeOut(Motion.tweenOut(0))
         } else {
-            fadeOut(Motion.tweenOut(160)) +
+            fadeOut(Motion.tweenOut(Motion.ExitMs)) +
                 scaleOut(
-                    animationSpec = Motion.tweenOut(160),
+                    animationSpec = Motion.tweenOut(Motion.ExitMs),
                     targetScale = Motion.EnterScaleFrom,
                     transformOrigin = TransformOrigin(0.5f, 1f),
                 )
@@ -103,9 +105,9 @@ fun FabOverlay(
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 96.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(VelumShapes.Sheet)
                     .background(VelumSurface)
-                    .border(1.dp, VelumDivider, RoundedCornerShape(20.dp))
+                    .border(1.dp, VelumDivider, VelumShapes.Sheet)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -158,7 +160,7 @@ private fun FabAction(
             modifier = Modifier.weight(1f),
         )
         if (livePulse) {
-            PulsingStatusDot(color = Color(0xFFFF3B30), size = 10.dp)
+            PulsingStatusDot(color = VelumDestructive, size = 10.dp)
         }
     }
 }

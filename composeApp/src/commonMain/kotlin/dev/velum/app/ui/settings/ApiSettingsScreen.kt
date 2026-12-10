@@ -5,7 +5,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +59,7 @@ import dev.velum.app.ui.components.ModePill
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.components.SectionLabel
+import dev.velum.app.ui.components.SettingsSkeleton
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumBg
@@ -64,6 +69,7 @@ import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
 import dev.velum.app.ui.theme.VelumOnWarningContainer
+import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.velumType
 import dev.velum.core.model.AiModelInfo
@@ -96,7 +102,7 @@ fun ApiSettingsScreen(
                 Text(strings.ux.secureStorageUnavailable, modifier = Modifier.padding(20.dp), color = VelumInk)
                 OutlineButton(strings.ux.retryProcessing, { viewModel.reloadSettings() }, Modifier.padding(20.dp))
             } else {
-                CircularProgressIndicator(Modifier.padding(20.dp))
+                SettingsSkeleton()
             }
         }
         return
@@ -315,13 +321,21 @@ fun ApiSettingsScreen(
                 singleLine = true,
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
-                    Text(
-                        if (showKey) strings.settingsUi.hide else strings.settingsUi.show,
-                        modifier = Modifier.padding(end = 8.dp).clickable { showKey = !showKey },
-                        color = VelumInkSecondary,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(role = Role.Button) { showKey = !showKey }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (showKey) strings.settingsUi.hide else strings.settingsUi.show,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = VelumInkSecondary,
+                        )
+                    }
                 },
-                shape = RoundedCornerShape(10.dp),
+                shape = VelumShapes.Input,
             )
             Spacer(Modifier.height(8.dp))
             Row(
@@ -375,7 +389,10 @@ fun ApiSettingsScreen(
                     Text(
                         countText(count.toIntOrNull() ?: 0, strings.settingsUi.modelsLoadedFormatOne, strings.settingsUi.modelsLoadedFormat),
                         color = VelumInk,
-                        modifier = Modifier.padding(20.dp, 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .padding(20.dp, 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
                 ui.error != null -> {
@@ -384,7 +401,9 @@ fun ApiSettingsScreen(
                         mapped,
                         color = VelumOnWarningContainer,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(20.dp, 8.dp),
+                        modifier = Modifier
+                            .padding(20.dp, 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }

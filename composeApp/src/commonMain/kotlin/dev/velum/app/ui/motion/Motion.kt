@@ -1,8 +1,11 @@
 package dev.velum.app.ui.motion
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.Spring
@@ -13,6 +16,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
@@ -51,8 +59,10 @@ object Motion {
     const val PressMs: Int = 120
     const val ToggleMs: Int = 180
     const val OverlayMs: Int = 220
+    const val ExitMs: Int = 150
     const val SheetMs: Int = 280
     const val NavMs: Int = 180
+    const val NavExitMs: Int = 120
 
     /** Entrance scale floor — never scale(0). */
     const val EnterScaleFrom: Float = 0.96f
@@ -83,6 +93,35 @@ object Motion {
             spring(stiffness = Spring.StiffnessHigh, dampingRatio = Spring.DampingRatioNoBouncy)
         } else {
             spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)
+        }
+
+    /** Non-bouncy, interruptible height/layout expansion spec; snaps when Reduce Motion is enabled. */
+    @Composable
+    fun contentSizeSpec(): FiniteAnimationSpec<IntSize> =
+        if (reduceMotion()) {
+            SnapSpec()
+        } else {
+            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy)
+        }
+
+    /** Purposeful enter reveal (fade + subtle 0.96 scale, EaseOut; never scale(0), never EaseIn). */
+    @Composable
+    fun enterReveal(): EnterTransition =
+        if (reduceMotion()) {
+            fadeIn(tween(0))
+        } else {
+            fadeIn(tween(OverlayMs, easing = EaseOut)) +
+                scaleIn(tween(OverlayMs, easing = EaseOut), initialScale = EnterScaleFrom)
+        }
+
+    /** Asymmetric faster exit reveal (ExitMs < OverlayMs). */
+    @Composable
+    fun exitReveal(): ExitTransition =
+        if (reduceMotion()) {
+            fadeOut(tween(0))
+        } else {
+            fadeOut(tween(ExitMs, easing = EaseOut)) +
+                scaleOut(tween(ExitMs, easing = EaseOut), targetScale = EnterScaleFrom)
         }
 }
 

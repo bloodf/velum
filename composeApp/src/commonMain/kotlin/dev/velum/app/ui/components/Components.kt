@@ -35,12 +35,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
 import dev.velum.app.ui.motion.Motion
+import dev.velum.app.ui.motion.ShimmerBox
 import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumAiCyan
 import dev.velum.app.ui.theme.VelumAiPurple
@@ -59,6 +64,7 @@ import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
 import dev.velum.app.ui.theme.VelumOnDisabled
+import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 
 @Composable
@@ -86,7 +92,7 @@ fun BlackButton(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(VelumShapes.Control)
             .background(fill)
             .clickable(
                 enabled = enabled,
@@ -136,11 +142,11 @@ fun OutlineButton(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(VelumShapes.Control)
             .border(
                 if (selected == true) 2.dp else 1.dp,
                 borderColor,
-                RoundedCornerShape(12.dp),
+                VelumShapes.Control,
             )
             .background(VelumSurface)
             .clickable(
@@ -192,9 +198,9 @@ fun VelumCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(VelumShapes.Card)
             .background(VelumSurface)
-            .border(1.dp, VelumDivider, RoundedCornerShape(14.dp))
+            .border(1.dp, VelumDivider, VelumShapes.Card)
             .padding(16.dp),
         content = content,
     )
@@ -226,15 +232,16 @@ fun ModePill(
     val haptics = LocalHaptics.current
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 36.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(VelumShapes.Pill)
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(20.dp))
+            .border(1.dp, border, VelumShapes.Pill)
             .clickable(role = Role.RadioButton) {
                 haptics.perform(HapticKind.Selection)
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .semantics { this.selected = selected }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -331,6 +338,7 @@ fun ToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -353,10 +361,10 @@ fun ToggleRow(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
+                    checkedThumbColor = VelumOnBlack,
                     checkedTrackColor = VelumBlack,
-                    uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = Color(0xFFE5E5EA),
+                    uncheckedThumbColor = VelumSurface,
+                    uncheckedTrackColor = VelumDivider,
                     uncheckedBorderColor = Color.Transparent,
                 ),
             )
@@ -386,7 +394,9 @@ fun DisplayTitle(
             style = MaterialTheme.typography.displayMedium.copy(color = VelumInk),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .semantics { heading() },
         )
         if (trailing != null) trailing()
     }
@@ -413,4 +423,48 @@ fun ThinDivider(startIndent: Int = 20) {
         thickness = 0.5.dp,
         color = VelumDivider,
     )
+}
+
+/** Layout-matched skeleton loader for settings and configuration screens (replaces bare spinners). */
+@Composable
+fun SettingsSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ShimmerBox(
+            baseColor = VelumDivider,
+            modifier = Modifier.fillMaxWidth(0.45f).height(14.dp),
+            cornerRadius = 6.dp,
+        )
+        VelumCard {
+            ShimmerBox(
+                baseColor = VelumDivider,
+                modifier = Modifier.fillMaxWidth(0.65f).height(16.dp),
+                cornerRadius = 6.dp,
+            )
+            Spacer(Modifier.height(10.dp))
+            ShimmerBox(
+                baseColor = VelumDivider,
+                modifier = Modifier.fillMaxWidth(0.9f).height(12.dp),
+                cornerRadius = 6.dp,
+            )
+            Spacer(Modifier.height(14.dp))
+            ShimmerBox(
+                baseColor = VelumDivider,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                cornerRadius = 12.dp,
+            )
+        }
+        repeat(3) {
+            ShimmerBox(
+                baseColor = VelumDivider,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                cornerRadius = 12.dp,
+            )
+        }
+    }
 }

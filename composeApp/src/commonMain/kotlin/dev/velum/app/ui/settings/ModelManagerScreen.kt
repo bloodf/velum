@@ -2,6 +2,7 @@ package dev.velum.app.ui.settings
 
 import dev.velum.ai.local.LocalModelErrors
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +37,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +64,7 @@ import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
+import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.velumType
 import kotlinx.coroutines.CoroutineStart
@@ -216,9 +221,10 @@ private fun ModelCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(VelumShapes.Card)
             .background(VelumSurface)
-            .border(1.dp, VelumDivider, RoundedCornerShape(16.dp))
+            .border(1.dp, VelumDivider, VelumShapes.Card)
+            .animateContentSize(Motion.contentSizeSpec())
             .padding(16.dp),
     ) {
         Text(
@@ -243,7 +249,7 @@ private fun ModelCard(
                 badges.forEach { tag ->
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(VelumShapes.Badge)
                             .background(VelumAccentSubtle)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
@@ -263,7 +269,11 @@ private fun ModelCard(
             Text(copy.languages, color = VelumInkSecondary, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(8.dp))
-        AnimatedContent(targetState = statusLabel, label = "modelStatus") { label ->
+        AnimatedContent(
+            targetState = statusLabel,
+            label = "modelStatus",
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        ) { label ->
             Row(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

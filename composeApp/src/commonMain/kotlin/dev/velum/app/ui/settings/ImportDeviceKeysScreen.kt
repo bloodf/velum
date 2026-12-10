@@ -24,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,7 @@ import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.theme.VelumBg
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.core.security.PlaudExportImporter
@@ -257,7 +261,14 @@ fun ImportDeviceKeysScreen(
                 Text(it, color = VelumInk, modifier = Modifier.padding(20.dp, 8.dp))
             }
             error?.let {
-                Text(it, color = Color(0xFFFF3B30), modifier = Modifier.padding(20.dp, 8.dp).testTag("identity-import-error"))
+                Text(
+                    it,
+                    color = VelumDestructive,
+                    modifier = Modifier
+                        .padding(20.dp, 8.dp)
+                        .testTag("identity-import-error")
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
             Spacer(Modifier.height(40.dp))
         }

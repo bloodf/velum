@@ -47,6 +47,24 @@ class ThemeContrastTest {
     }
 
     @Test
+    fun semanticStatusColorsMeetAa_lightAndDark() {
+        assertContrast("light destructive/bg", LightVelumColors.bg, LightVelumColors.destructive)
+        assertContrast("light destructive/surface", LightVelumColors.surface, LightVelumColors.destructive)
+        assertContrast("dark destructive/bg", DarkVelumColors.bg, DarkVelumColors.destructive)
+        assertContrast("dark destructive/surface", DarkVelumColors.surface, DarkVelumColors.destructive)
+
+        assertContrast("light positive/bg", LightVelumColors.bg, LightVelumColors.positive)
+        assertContrast("light positive/surface", LightVelumColors.surface, LightVelumColors.positive)
+        assertContrast("dark positive/bg", DarkVelumColors.bg, DarkVelumColors.positive)
+        assertContrast("dark positive/surface", DarkVelumColors.surface, DarkVelumColors.positive)
+
+        assertContrast("light caution/bg", LightVelumColors.bg, LightVelumColors.caution)
+        assertContrast("light caution/surface", LightVelumColors.surface, LightVelumColors.caution)
+        assertContrast("dark caution/bg", DarkVelumColors.bg, DarkVelumColors.caution)
+        assertContrast("dark caution/surface", DarkVelumColors.surface, DarkVelumColors.caution)
+    }
+
+    @Test
     fun hardcodedWhiteOnDarkPrimaryFailsAa() {
         // Regression guard: Color.White on dark VelumBlack (near-white) is invisible.
         // Selected chips / FAB / SmallEditPill must use onBlack, not Color.White.
