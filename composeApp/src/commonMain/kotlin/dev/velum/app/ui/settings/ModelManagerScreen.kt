@@ -54,16 +54,22 @@ import dev.velum.app.i18n.ModelCatalogUi
 import dev.velum.app.i18n.Strings
 import dev.velum.app.platform.DownloadNotifyKind
 import dev.velum.app.platform.DownloadProgressNotifier
+import dev.velum.app.platform.LocalLlmFitPolicy
+import dev.velum.app.platform.readDeviceCapacity
 import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
+import dev.velum.app.ui.components.VelumCard
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.motion.PulsingStatusDot
 import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumBg
+import dev.velum.app.ui.theme.VelumBlack
 import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
+import dev.velum.app.ui.theme.VelumOnBlack
+import dev.velum.app.ui.theme.VelumPositive
 import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.velumType
@@ -151,6 +157,19 @@ fun ModelManagerScreen(
     val queued by container.localModelManager.queuedIds.collectAsState(initial = emptySet())
     val scope = rememberCoroutineScope()
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    val capacity = remember { readDeviceCapacity() }
+    val recommendedLlmId = remember(states, capacity) {
+        LocalLlmFitPolicy.recommendedLlmId(states.map { it.spec }, capacity)
+    }
+    val sortedStates = remember(states, recommendedLlmId) {
+        states.sortedWith(
+            compareBy<LocalModelState>(
+                { if (it.status == LocalModelStatus.Ready) 0 else 1 },
+                { if (it.spec.id == recommendedLlmId) 0 else 1 },
+                { it.spec.kind.ordinal },
+            ),
+        )
+    }
 
     Column(Modifier.fillMaxSize().background(VelumBg)) {
         ScreenTopBar(strings.modelManager, onBack = onBack)
@@ -166,10 +185,44 @@ fun ModelManagerScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(states, key = { it.spec.id }) { state ->
+            if (capacity.totalRamBytes > 0L) {
+                item(key = "hardware-fit-banner") {
+                    val ramText = "${((capacity.totalRamGb * 10).toInt() / 10.0)} GB RAM"
+                    val storageText = "${((capacity.freeStorageGb * 10).toInt() / 10.0)} GB free"
+                    val recName = states.firstOrNull { it.spec.id == recommendedLlmId }?.spec?.displayName
+                    VelumCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "On-device hardware",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = VelumInk,
+                            )
+                            Text(
+                                "$ramText · $storageText",
+                                style = velumType().monoMeta,
+                                color = VelumPositive,
+                            )
+                        }
+                        if (recName != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Recommended for this device: $recName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VelumInkSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+            items(sortedStates, key = { it.spec.id }) { state ->
                 ModelCard(
                     state = state,
                     queued = state.spec.id in queued,
+                    recommended = state.spec.id == recommendedLlmId,
                     onDownload = { container.localModelManager.startDownloads(listOf(state.spec.id)) },
                     onCancel = { container.localModelManager.cancelDownload(state.spec.id) },
                     onDelete = { pendingDeleteId = state.spec.id },
@@ -204,13 +257,23 @@ fun ModelManagerScreen(
 private fun ModelCard(
     state: LocalModelState,
     queued: Boolean,
+    recommended: Boolean = false,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val strings = LocalStrings.current
     val copy = ModelCatalogUi.copyFor(strings.localeTag, state.spec.id)
-    val badges = modelBadges(state.spec.id)
+    val hwSpec = LocalLlmFitPolicy.specFor(state.spec.id)
+    val badges = buildList {
+        if (recommended) add("Recommended")
+        addAll(modelBadges(state.spec.id))
+        if (hwSpec != null) {
+            add("${hwSpec.minRamGb} GB RAM")
+            add(hwSpec.contextLabel)
+            add(hwSpec.license)
+        }
+    }.distinct()
     val statusLabel = when (state.status) {
         LocalModelStatus.Ready -> strings.modelReady
         LocalModelStatus.Downloading -> strings.modelDownloading
@@ -247,13 +310,18 @@ private fun ModelCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 badges.forEach { tag ->
+                    val isRecommended = tag == "Recommended"
                     Box(
                         Modifier
                             .clip(VelumShapes.Badge)
-                            .background(VelumAccentSubtle)
+                            .background(if (isRecommended) VelumBlack else VelumAccentSubtle)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
-                        Text(tag, color = VelumInk, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp))
+                        Text(
+                            tag,
+                            color = if (isRecommended) VelumOnBlack else VelumInk,
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
+                        )
                     }
                 }
             }

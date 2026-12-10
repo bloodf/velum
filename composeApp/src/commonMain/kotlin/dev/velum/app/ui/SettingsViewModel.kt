@@ -3,15 +3,23 @@ package dev.velum.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.velum.ai.AiApiException
+import dev.velum.ai.ChatGptOAuthClient
 import dev.velum.ai.MissingApiKeyException
 import dev.velum.ai.OpenAiCompatibleClient
+import dev.velum.app.platform.ChatGptOAuthLauncher
+import dev.velum.core.integrations.ChatGptOAuth
+import dev.velum.core.integrations.ChatGptOAuthSession
+import dev.velum.core.integrations.ChatGptOAuthStore
 import dev.velum.core.model.AiProviderSettings
+import dev.velum.core.model.ComputeMode
 import dev.velum.core.settings.AiApiTask
 import dev.velum.core.settings.ApiEndpointProfile
 import dev.velum.core.settings.ApiModelResolver
+import dev.velum.core.settings.ApiProtocolMode
 import dev.velum.core.settings.ApiProviderPreset
 import dev.velum.core.settings.SettingsRepository
 import dev.velum.core.security.SecureStoreUnavailableException
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import dev.velum.core.settings.TaskModelBinding
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +32,7 @@ internal const val MISSING_API_KEY_STATUS = -2
 
 data class SettingsUiState(
     val refreshing: Boolean = false,
+    val chatGptSigningIn: Boolean = false,
     val message: String? = null,
     val error: String? = null,
     /** HTTP status from the last /models failure, when known. */
@@ -33,15 +42,25 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val aiClient: OpenAiCompatibleClient,
+    private val chatGptOAuthStore: ChatGptOAuthStore? = null,
+    private val oauthHttpClient: HttpClient? = null,
 ) : ViewModel() {
     val settings: StateFlow<AiProviderSettings> = settingsRepository.settings
 
     private val _ui = MutableStateFlow(SettingsUiState())
     val ui: StateFlow<SettingsUiState> = _ui.asStateFlow()
 
-    init { reloadSettings() }
+    private val _chatGptSession = MutableStateFlow<ChatGptOAuthSession?>(null)
+    val chatGptSession: StateFlow<ChatGptOAuthSession?> = _chatGptSession.asStateFlow()
 
-    fun reloadSettings() = storageAction { settingsRepository.load() }
+    init {
+        reloadSettings()
+    }
+
+    fun reloadSettings() = storageAction {
+        settingsRepository.load()
+        _chatGptSession.value = chatGptOAuthStore?.load()?.takeIf { it.isSignedIn }
+    }
 
     private fun storageAction(action: suspend () -> Unit) = viewModelScope.launch {
         try {
@@ -90,6 +109,86 @@ class SettingsViewModel(
     fun selectChatModel(id: String) { storageAction { settingsRepository.setChatModel(id) } }
     fun selectEmbeddingModel(id: String) { storageAction { settingsRepository.setEmbeddingModel(id) } }
 
+    fun signInWithChatGpt(onSignedIn: () -> Unit = {}) {
+        val store = chatGptOAuthStore ?: return
+        val http = oauthHttpClient ?: return
+        viewModelScope.launch {
+            _ui.value = SettingsUiState(chatGptSigningIn = true)
+            val result = ChatGptOAuthLauncher.signIn(store, http)
+            result.fold(
+                onSuccess = { session ->
+                    try {
+                        val profile = ApiEndpointProfile(
+                            id = ChatGptOAuth.PROFILE_ID,
+                            name = ChatGptOAuth.PROFILE_NAME,
+                            baseUrl = ChatGptOAuth.API_RESOURCE,
+                            protocol = ApiProtocolMode.ChatGptOAuth,
+                        )
+                        settingsRepository.upsertProfile(profile)
+                        settingsRepository.setActiveProfile(profile.id)
+                        val models = runCatching {
+                            aiClient.listModels(profile.baseUrl, session.accessToken, ApiProtocolMode.ChatGptOAuth)
+                        }.getOrDefault(emptyList())
+                        if (models.isNotEmpty()) {
+                            settingsRepository.setProfileModels(profile.id, models)
+                        }
+                        val preferred = ChatGptOAuth.pickPreferredModel(models) ?: "gpt-5-mini"
+                        val updatedSession = session.copy(activeModel = preferred)
+                        store.save(updatedSession)
+                        _chatGptSession.value = updatedSession
+                        listOf(
+                            AiApiTask.Summary,
+                            AiApiTask.Ask,
+                            AiApiTask.AutoTitle,
+                            AiApiTask.Translation,
+                            AiApiTask.AutoFlow,
+                        ).forEach { task ->
+                            settingsRepository.setTaskBinding(
+                                task,
+                                TaskModelBinding(profileId = profile.id, modelId = preferred),
+                            )
+                        }
+                        settingsRepository.setSummaryMode(ComputeMode.Api)
+                        _ui.value = SettingsUiState(message = "loaded:${models.size}")
+                        onSignedIn()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (t: Throwable) {
+                        _ui.value = SettingsUiState(error = t.message ?: "ChatGPT sign-in failed")
+                    }
+                },
+                onFailure = { err ->
+                    _ui.value = SettingsUiState(error = err.message ?: "ChatGPT sign-in cancelled or failed")
+                },
+            )
+        }
+    }
+
+    fun signOutChatGpt() {
+        val store = chatGptOAuthStore ?: return
+        viewModelScope.launch {
+            val previous = runCatching { store.signOut() }.getOrNull()
+            _chatGptSession.value = null
+            if (previous != null && oauthHttpClient != null) {
+                ChatGptOAuthClient.revokeToken(oauthHttpClient, previous)
+            }
+            runCatching {
+                settingsRepository.deleteProfile(ChatGptOAuth.PROFILE_ID)
+                settingsRepository.setSummaryMode(ComputeMode.Local)
+            }
+            clearMessage()
+        }
+    }
+
+    fun clearAllApiKeys() = storageAction {
+        settings.value.profiles.forEach { profile ->
+            settingsRepository.setProfileApiKey(profile.id, "")
+        }
+        settingsRepository.setApiKey("")
+        chatGptOAuthStore?.signOut()
+        _chatGptSession.value = null
+    }
+
     fun refreshModels(profileId: String? = null) {
         viewModelScope.launch {
             _ui.value = SettingsUiState(refreshing = true)
@@ -105,10 +204,18 @@ class SettingsViewModel(
                         name = ApiModelResolver.DEFAULT_PROFILE_NAME,
                         baseUrl = cfg.baseUrl,
                     )
-                val key = settingsRepository.getProfileApiKey(profile.id)?.takeIf { it.isNotBlank() }
-                    ?: throw MissingApiKeyException(
-                        "API key required to refresh models. Add your OpenAI-compatible key first.",
-                    )
+                val key = if (profile.protocol == ApiProtocolMode.ChatGptOAuth) {
+                    val store = chatGptOAuthStore
+                        ?: throw MissingApiKeyException("Sign in with ChatGPT first.")
+                    val http = oauthHttpClient
+                        ?: throw MissingApiKeyException("ChatGPT OAuth HTTP client unavailable.")
+                    ChatGptOAuthClient.getValidAccessToken(http, store)
+                } else {
+                    settingsRepository.getProfileApiKey(profile.id)?.takeIf { it.isNotBlank() }
+                        ?: throw MissingApiKeyException(
+                            "API key required to refresh models. Add your OpenAI-compatible key first.",
+                        )
+                }
                 val models = aiClient.listModels(profile.baseUrl, key, profile.protocol)
                 settingsRepository.setProfileModels(profile.id, models)
                 _ui.value = SettingsUiState(

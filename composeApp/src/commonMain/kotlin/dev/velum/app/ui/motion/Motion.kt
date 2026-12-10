@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.Spring
@@ -24,7 +25,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
 import dev.velum.app.platform.reduceMotionPreferred
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /**
@@ -53,6 +58,9 @@ object Motion {
     /** Strong ease-out (cubic-bezier(0.23, 1, 0.32, 1)). */
     val EaseOut: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
+    /** Exponential ease-out for screen push/pop transitions (cubic-bezier(0.16, 1, 0.3, 1)). */
+    val EaseOutExpo: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
     /** Strong ease-in-out for on-screen morphs (cubic-bezier(0.77, 0, 0.175, 1)). */
     val EaseInOut: Easing = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
 
@@ -62,6 +70,8 @@ object Motion {
     const val ExitMs: Int = 150
     const val SheetMs: Int = 280
     const val NavMs: Int = 180
+    const val NavPushMs: Int = 220
+    const val NavPopExitMs: Int = 110
     const val NavExitMs: Int = 120
 
     /** Entrance scale floor — never scale(0). */
@@ -270,4 +280,52 @@ fun ShimmerBox(
             .clip(RoundedCornerShape(cornerRadius))
             .background(baseColor.copy(alpha = alpha)),
     )
+}
+
+/**
+ * 3-dot staggered streaming wave indicator (modeled on Vezuna's PulsingDots).
+ * Renders as calm static dots when [Motion.reduceMotion] is true.
+ */
+@Composable
+fun PulsingDots(
+    color: Color,
+    modifier: Modifier = Modifier,
+    dotSize: Dp = 8.dp,
+) {
+    val reduce = Motion.reduceMotion()
+    val phase = if (reduce) {
+        0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "pulsingDots")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "pulsingDotsPhase",
+        ).value
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(3) { index ->
+            val wave = if (reduce) 0.5f else ((sin(phase - index * 1.1f) + 1f) * 0.5f)
+            val s = if (reduce) 1f else 0.75f + wave * 0.35f
+            val a = if (reduce) 0.7f else 0.4f + wave * 0.6f
+            Box(
+                modifier = Modifier
+                    .size(dotSize)
+                    .graphicsLayer {
+                        scaleX = s
+                        scaleY = s
+                        alpha = a
+                    }
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package dev.velum.ai
 
 import dev.velum.ai.audio.PcmWav
+import dev.velum.core.integrations.ChatGptOAuth
 import dev.velum.core.model.AiModelInfo
 import dev.velum.core.settings.AiBaseUrl
 import dev.velum.core.settings.ApiProtocolMode
@@ -24,6 +25,12 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 class OpenAiCompatibleClient(
     private val httpClient: HttpClient,
@@ -35,12 +42,12 @@ class OpenAiCompatibleClient(
         protocol: ApiProtocolMode = ApiProtocolMode.OpenAiCompatible,
     ): List<AiModelInfo> {
         val url = when (protocol) {
-            ApiProtocolMode.OpenAiCompatible -> joinUrl(baseUrl, "models")
+            ApiProtocolMode.OpenAiCompatible, ApiProtocolMode.ChatGptOAuth -> joinUrl(baseUrl, "models")
             ApiProtocolMode.AnthropicCompatible -> joinUrl(baseUrl, "models") + "?limit=100"
         }
         val response = httpClient.get(url) {
             when (protocol) {
-                ApiProtocolMode.OpenAiCompatible -> bearerAuth(apiKey)
+                ApiProtocolMode.OpenAiCompatible, ApiProtocolMode.ChatGptOAuth -> bearerAuth(apiKey)
                 ApiProtocolMode.AnthropicCompatible -> {
                     header("x-api-key", apiKey)
                     header("anthropic-version", ANTHROPIC_API_VERSION)
@@ -54,14 +61,19 @@ class OpenAiCompatibleClient(
             )
         }
         val body = response.body<ModelsResponse>()
-        return body.data.map { dto ->
+        val mapped = body.data.map { dto ->
             AiModelInfo(
                 id = dto.id,
                 ownedBy = dto.displayName?.takeIf { it.isNotBlank() }
                     ?: dto.ownedBy?.takeIf { it.isNotBlank() }
-                    ?: if (protocol == ApiProtocolMode.AnthropicCompatible) "anthropic" else null,
+                    ?: when (protocol) {
+                        ApiProtocolMode.AnthropicCompatible -> "anthropic"
+                        ApiProtocolMode.ChatGptOAuth -> "openai"
+                        ApiProtocolMode.OpenAiCompatible -> null
+                    },
             )
         }.sortedBy { it.id }
+        return if (protocol == ApiProtocolMode.ChatGptOAuth) ChatGptOAuth.filterChatModels(mapped) else mapped
     }
 
     suspend fun transcribe(
@@ -120,6 +132,9 @@ class OpenAiCompatibleClient(
     ): String {
         if (protocol == ApiProtocolMode.AnthropicCompatible) {
             return anthropicMessagesCompletion(baseUrl, apiKey, model, messages, temperature)
+        }
+        if (protocol == ApiProtocolMode.ChatGptOAuth) {
+            return openAiResponsesCompletion(baseUrl, apiKey, model, messages)
         }
         val url = joinUrl(baseUrl, "chat/completions")
         suspend fun post(temperature: Double?): HttpResponse = httpClient.post(url) {
@@ -196,6 +211,110 @@ class OpenAiCompatibleClient(
             .trim()
         if (content.isBlank()) throw AiApiException(response.status.value, EMPTY_CHAT_COMPLETION_MESSAGE)
         return content
+    }
+
+    /**
+     * OpenAI Responses API (`POST /v1/responses`) used by Sign in with ChatGPT OAuth tokens.
+     */
+    private suspend fun openAiResponsesCompletion(
+        baseUrl: String,
+        accessToken: String,
+        model: String,
+        messages: List<ChatMessage>,
+    ): String {
+        val url = joinUrl(baseUrl, "responses")
+        val instructions = messages.filter { it.role == "system" }
+            .joinToString("\n\n") { it.content }
+            .takeIf { it.isNotBlank() }
+        val userTurns = messages.filter { it.role != "system" }
+            .ifEmpty { listOf(ChatMessage(role = "user", content = "")) }
+        val payload = buildJsonObject {
+            put("model", model)
+            if (instructions != null) put("instructions", instructions)
+            put(
+                "input",
+                buildJsonArray {
+                    userTurns.forEach { msg ->
+                        add(
+                            buildJsonObject {
+                                put("type", "message")
+                                put("role", if (msg.role == "assistant") "assistant" else "user")
+                                put(
+                                    "content",
+                                    buildJsonArray {
+                                        add(
+                                            buildJsonObject {
+                                                put("type", "input_text")
+                                                put("text", msg.content)
+                                            },
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                    }
+                },
+            )
+            put("stream", false)
+            put("store", false)
+        }.toString()
+
+        val response = httpClient.post(url) {
+            bearerAuth(accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(payload)
+        }
+        if (!response.status.isSuccess()) {
+            throw AiApiException(
+                status = response.status.value,
+                message = ApiErrorSanitizer.httpFailure("POST /responses", response.status.value),
+            )
+        }
+        val text = extractResponsesOutputText(response.bodyAsText())
+        if (text.isBlank()) throw AiApiException(response.status.value, EMPTY_CHAT_COMPLETION_MESSAGE)
+        return text
+    }
+
+    internal fun extractResponsesOutputText(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        // Handle SSE streams gracefully if an upstream proxy forces streaming.
+        if (trimmed.startsWith("event:") || trimmed.startsWith("data:")) {
+            val deltas = StringBuilder()
+            for (line in trimmed.lines()) {
+                val data = line.removePrefix("data:").trim()
+                if (data.isEmpty() || data == "[DONE]") continue
+                val obj = runCatching { json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+                obj["delta"]?.jsonPrimitive?.content?.let { deltas.append(it) }
+                if (deltas.isEmpty()) {
+                    obj["response"]?.jsonObject?.let { resp ->
+                        val fallback = extractFromResponsesJsonObject(resp)
+                        if (fallback.isNotBlank()) deltas.append(fallback)
+                    }
+                }
+            }
+            if (deltas.isNotEmpty()) return deltas.toString().trim()
+        }
+        val obj = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull() ?: return ""
+        return extractFromResponsesJsonObject(obj)
+    }
+
+    private fun extractFromResponsesJsonObject(obj: kotlinx.serialization.json.JsonObject): String {
+        obj["output_text"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }?.let { return it.trim() }
+        val output = obj["output"]?.jsonArray ?: return ""
+        return buildString {
+            for (item in output) {
+                val contentArr = item.jsonObject["content"]?.jsonArray ?: continue
+                for (block in contentArr) {
+                    val blockObj = block.jsonObject
+                    val t = blockObj["text"]?.jsonPrimitive?.content
+                    if (!t.isNullOrBlank()) {
+                        if (isNotEmpty()) append('\n')
+                        append(t)
+                    }
+                }
+            }
+        }.trim()
     }
 
     /** Only checks the error body for the parameter name; the body itself is never surfaced or logged. */

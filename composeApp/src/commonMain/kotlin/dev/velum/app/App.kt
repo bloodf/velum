@@ -8,10 +8,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -167,8 +175,30 @@ private fun VelumRoot(container: AppContainer) {
     val strings = LocalStrings.current
     val snackbar = remember { SnackbarHostState() }
     val reduceMotion = Motion.reduceMotion()
-    val navEnter = fadeIn(tween(if (reduceMotion) 0 else Motion.NavMs, easing = Motion.EaseOut))
-    val navExit = fadeOut(tween(if (reduceMotion) 0 else 120, easing = Motion.EaseOut))
+    val navEnter = if (reduceMotion) {
+        fadeIn(tween(0))
+    } else {
+        slideInHorizontally(tween(Motion.NavPushMs, easing = Motion.EaseOutExpo)) { it / 6 } +
+            fadeIn(tween(Motion.NavPushMs, easing = Motion.EaseOutExpo))
+    }
+    val navExit = if (reduceMotion) {
+        fadeOut(tween(0))
+    } else {
+        slideOutHorizontally(tween(Motion.NavPopExitMs)) { -it / 10 } +
+            fadeOut(tween(Motion.NavPopExitMs))
+    }
+    val navPopEnter = if (reduceMotion) {
+        fadeIn(tween(0))
+    } else {
+        slideInHorizontally(tween(Motion.NavPushMs, easing = Motion.EaseOutExpo)) { -it / 10 } +
+            fadeIn(tween(Motion.NavPushMs, easing = Motion.EaseOutExpo))
+    }
+    val navPopExit = if (reduceMotion) {
+        fadeOut(tween(0))
+    } else {
+        slideOutHorizontally(tween(Motion.NavPopExitMs)) { it / 6 } +
+            fadeOut(tween(Motion.NavPopExitMs))
+    }
 
 
     val requestMic = rememberPermissionRequester(
@@ -405,12 +435,17 @@ private fun VelumRoot(container: AppContainer) {
     }
 
     val onShell = route == Routes.FILES ||
+        route == Routes.ASK_ACROSS ||
         route == Routes.EXPLORE ||
         route.isEmpty()
-    val selectedTab = when {
-        route == Routes.EXPLORE -> ShellTab.Explore
+    val selectedTab = when (route) {
+        Routes.ASK_ACROSS -> ShellTab.Ai
+        Routes.EXPLORE -> ShellTab.Explore
+        Routes.SETTINGS -> ShellTab.Settings
         else -> ShellTab.Files
     }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val backdropLayer = rememberGraphicsLayer()
 
     // The window is edge-to-edge, so adjustResize no longer shrinks it: lift the whole shell above the keyboard so
     // focused fields stay visible (#305). imePadding consumes the keyboard inset, which the Scaffold and the
@@ -419,10 +454,12 @@ private fun VelumRoot(container: AppContainer) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                if (onShell && !showFirstRun) {
+                if (onShell && !showFirstRun && !imeVisible) {
                     VelumBottomBar(
                         selected = selectedTab,
                         fabOpen = fabOpen,
+                        isRecording = activeMicId != null,
+                        backdropLayer = backdropLayer,
                         onFiles = {
                             fabOpen = false
                             navController.navigate(Routes.FILES) {
@@ -430,9 +467,21 @@ private fun VelumRoot(container: AppContainer) {
                                 launchSingleTop = true
                             }
                         },
+                        onAi = {
+                            fabOpen = false
+                            navController.navigate(Routes.ASK_ACROSS) {
+                                launchSingleTop = true
+                            }
+                        },
                         onExplore = {
                             fabOpen = false
                             navController.navigate(Routes.EXPLORE) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onSettings = {
+                            fabOpen = false
+                            navController.navigate(Routes.SETTINGS) {
                                 launchSingleTop = true
                             }
                         },
@@ -444,11 +493,19 @@ private fun VelumRoot(container: AppContainer) {
             NavHost(
                 navController = navController,
                 startDestination = Routes.FILES,
-                modifier = Modifier.padding(padding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        backdropLayer.record {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(backdropLayer)
+                    }
+                    .padding(padding),
                 enterTransition = { navEnter },
                 exitTransition = { navExit },
-                popEnterTransition = { navEnter },
-                popExitTransition = { navExit },
+                popEnterTransition = { navPopEnter },
+                popExitTransition = { navPopExit },
             ) {
                     composable(Routes.FILES) {
                         LibraryAdaptiveScreen(
@@ -479,6 +536,8 @@ private fun VelumRoot(container: AppContainer) {
                             onOpenCitation = { id, seek ->
                                 navController.navigate(Routes.recording(id, seek))
                             },
+                            onOpenApiSettings = { navController.navigate(Routes.API) },
+                            onOpenModelManager = { navController.navigate(Routes.MODEL_MANAGER) },
                         )
                     }
                     composable(Routes.EXPLORE) {

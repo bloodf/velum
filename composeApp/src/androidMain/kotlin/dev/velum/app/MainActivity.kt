@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import dev.velum.app.di.AppContainer
+import dev.velum.app.platform.ChatGptOAuthLauncher
 import dev.velum.app.platform.IncomingShare
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -128,9 +129,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        ChatGptOAuthLauncher.onAppResumed()
+    }
+
+    override fun onPause() {
+        ChatGptOAuthLauncher.onAppPaused()
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        ChatGptOAuthLauncher.onAppResumed()
         IncomingShare.offerFromIntent(this, intent)
     }
 

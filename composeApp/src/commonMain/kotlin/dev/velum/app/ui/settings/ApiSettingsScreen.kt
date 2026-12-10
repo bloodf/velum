@@ -31,11 +31,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,13 +55,17 @@ import androidx.compose.ui.unit.sp
 import dev.velum.app.di.AppContainer
 import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.i18n.countText
+import dev.velum.app.platform.ChatGptOAuthLauncher
 import dev.velum.app.ui.components.BlackButton
+import dev.velum.app.ui.components.ChatGptSignInButton
 import dev.velum.app.ui.components.ChevronRow
 import dev.velum.app.ui.components.ModePill
+import dev.velum.app.ui.components.OutlineActionButton
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.components.SectionLabel
 import dev.velum.app.ui.components.SettingsSkeleton
+import dev.velum.app.ui.components.VelumCard
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumBg
@@ -69,6 +75,7 @@ import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
 import dev.velum.app.ui.theme.VelumOnWarningContainer
+import dev.velum.app.ui.theme.VelumPositive
 import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.velumType
@@ -94,7 +101,9 @@ fun ApiSettingsScreen(
     val viewModel = container.settingsViewModel
     val settings by viewModel.settings.collectAsState()
     val ui by viewModel.ui.collectAsState()
+    val chatGptSession by viewModel.chatGptSession.collectAsState()
     val loadState by container.settingsRepository.loadState.collectAsState()
+    var confirmClearAllKeys by remember { mutableStateOf(false) }
     if (loadState != dev.velum.core.settings.SettingsLoadState.Ready) {
         Column(Modifier.fillMaxSize().background(VelumBg)) {
             ScreenTopBar(strings.aiProvider, onBack = onBack)
@@ -160,6 +169,51 @@ fun ApiSettingsScreen(
             ChevronRow(strings.aiProcessing, onAiProcessing)
             ChevronRow(strings.modelManager, onModelManager, showDivider = false)
             Spacer(Modifier.height(16.dp))
+            if (ChatGptOAuthLauncher.isSupported) {
+                SectionLabel("Sign in with ChatGPT")
+                VelumCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+                    val activeSession = chatGptSession
+                    if (activeSession?.isSignedIn == true) {
+                        Text(
+                            text = activeSession.email ?: activeSession.displayName ?: "ChatGPT Connected",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VelumInk,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Connected · ${activeSession.activeModel ?: settings.chatModel ?: "gpt-5-mini"}",
+                            style = velumType().monoMeta,
+                            color = VelumPositive,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            BlackButton(
+                                text = strings.refreshModels,
+                                onClick = { viewModel.refreshModels(dev.velum.core.integrations.ChatGptOAuth.PROFILE_ID) },
+                                modifier = Modifier.weight(1f),
+                                enabled = !ui.refreshing,
+                            )
+                            OutlineButton(
+                                text = "Sign out",
+                                onClick = { viewModel.signOutChatGpt() },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        Text(
+                            "Use your ChatGPT subscription directly — no API key copy-paste required.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = VelumInkSecondary,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        ChatGptSignInButton(
+                            onClick = { viewModel.signInWithChatGpt() },
+                            loading = ui.chatGptSigningIn,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
             Text(
                 strings.settingsUi.apiHint,
                 color = VelumInkSecondary,
@@ -175,7 +229,11 @@ fun ApiSettingsScreen(
                     animationSpec = Motion.tweenOut(Motion.ToggleMs),
                     label = "profileBorder",
                 )
-                val protocolBadge = if (profile.protocol == ApiProtocolMode.AnthropicCompatible) "Anthropic API" else "OpenAI API"
+                val protocolBadge = when (profile.protocol) {
+                    ApiProtocolMode.ChatGptOAuth -> "ChatGPT OAuth"
+                    ApiProtocolMode.AnthropicCompatible -> "Anthropic API"
+                    ApiProtocolMode.OpenAiCompatible -> if (profile.baseUrl.contains("generativelanguage.googleapis.com")) "Gemini API" else "OpenAI API"
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -227,6 +285,9 @@ fun ApiSettingsScreen(
                 })
                 ModePill("+ Anthropic", selected = false, onClick = {
                     viewModel.createProfile(ApiProviderPreset.Anthropic) { id -> selectedProfileId = id }
+                })
+                ModePill("+ Gemini", selected = false, onClick = {
+                    viewModel.createProfile(ApiProviderPreset.Gemini) { id -> selectedProfileId = id }
                 })
                 ModePill("+ Custom OpenAI", selected = false, onClick = {
                     viewModel.createProfile(ApiProviderPreset.CustomOpenAi) { id -> selectedProfileId = id }
@@ -438,8 +499,34 @@ fun ApiSettingsScreen(
                     onBind = viewModel::setTaskBinding,
                 )
             }
+            Spacer(Modifier.height(20.dp))
+            OutlineActionButton(
+                text = "Clear all API keys & sessions",
+                onClick = { confirmClearAllKeys = true },
+                destructive = true,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
             Spacer(Modifier.height(40.dp))
         }
+    }
+
+    if (confirmClearAllKeys) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAllKeys = false },
+            title = { Text("Clear all AI keys?") },
+            text = { Text("Removes every saved BYOK API key and signs out of ChatGPT on this device.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearAllKeys = false
+                        viewModel.clearAllApiKeys()
+                    },
+                ) { Text("Clear all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAllKeys = false }) { Text(strings.cancel) }
+            },
+        )
     }
 }
 

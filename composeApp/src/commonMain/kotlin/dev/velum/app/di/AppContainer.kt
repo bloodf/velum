@@ -70,6 +70,7 @@ import dev.velum.core.data.WipeGate
 import dev.velum.core.data.createDatabase
 import dev.velum.core.db.Recording
 import dev.velum.core.data.epochSecondsNow
+import dev.velum.core.integrations.ChatGptOAuthStore
 import dev.velum.core.integrations.IntegrationAuthStore
 import dev.velum.core.integrations.IntegrationConfig
 import dev.velum.core.integrations.IntegrationRegistry
@@ -182,9 +183,16 @@ class AppContainer(
     }
 
     val settingsRepository = SettingsRepository(secureStore)
+    val chatGptOAuthStore = ChatGptOAuthStore(secureStore)
     val deviceKeyImporter: DeviceKeyImporter = SecureDeviceKeyImporter(secureStore)
+    private val destinationHttp = noteDestinationHttpClient ?: dev.velum.ai.createAiHttpClient()
     val aiClient = injectedAiClient ?: createOpenAiCompatibleClient()
-    val settingsViewModel = SettingsViewModel(settingsRepository, aiClient)
+    val settingsViewModel = SettingsViewModel(
+        settingsRepository = settingsRepository,
+        aiClient = aiClient,
+        chatGptOAuthStore = chatGptOAuthStore,
+        oauthHttpClient = destinationHttp,
+    )
     val deviceViewModel = DeviceViewModel(
         ble = ble,
         keyImporter = deviceKeyImporter,
@@ -212,7 +220,6 @@ class AppContainer(
         settings = webhookSettings,
         wipeGate = wipeGate,
     )
-    private val destinationHttp = noteDestinationHttpClient ?: dev.velum.ai.createAiHttpClient()
     val slackPoster = SlackPoster(repository = repository, settings = slackSettings, httpClient = destinationHttp, wipeGate = wipeGate)
     val notionExporter = NotionExporter(repository = repository, settings = notionSettings, httpClient = destinationHttp, wipeGate = wipeGate)
 
@@ -251,7 +258,16 @@ class AppContainer(
     val apiTranscriber =
         if (deviceWalk) DeviceWalkTranscriber else OpenAiTranscriber(aiClient, settingsRepository)
     val apiDiarizer = if (deviceWalk) DeviceWalkDiarizer else OpenAiDiarizer()
-    val apiLlm = if (deviceWalk) DeviceWalkLlm else OpenAiLlmEngine(aiClient, settingsRepository)
+    val apiLlm = if (deviceWalk) {
+        DeviceWalkLlm
+    } else {
+        OpenAiLlmEngine(
+            client = aiClient,
+            settings = settingsRepository,
+            chatGptOAuthStore = chatGptOAuthStore,
+            oauthHttpClient = destinationHttp,
+        )
+    }
 
     val aiRouter = AiTaskRouter(
         settings = settingsRepository.settings,

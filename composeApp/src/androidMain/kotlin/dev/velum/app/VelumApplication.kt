@@ -54,7 +54,14 @@ class VelumApplication : Application() {
     private val initFailure = AtomicReference<Throwable?>(null)
 
     override fun onCreate() {
-        super.onCreate()
+        // Samsung One UI's Application.onCreate() calls Typeface.setFlipFonts() (disk read) on main.
+        // Permit disk reads strictly for super.onCreate() and immediately restore StrictMode policy.
+        val prevPolicy = android.os.StrictMode.allowThreadDiskReads()
+        try {
+            super.onCreate()
+        } finally {
+            android.os.StrictMode.setThreadPolicy(prevPolicy)
+        }
         // Context installs only — no filesDir / SharedPreferences / File I/O on main
         // (device-walk StrictMode penaltyDeath is active before Application.onCreate).
         ShareTextHolder.context = applicationContext

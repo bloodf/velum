@@ -1,22 +1,34 @@
 package dev.velum.app.ui.ask
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,25 +40,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import dev.velum.ai.local.LocalModelKind
+import dev.velum.ai.local.LocalModelStatus
 import dev.velum.ai.pipeline.AskAcrossRecordings
 import dev.velum.app.di.AppContainer
 import dev.velum.app.i18n.LocalStrings
-import dev.velum.app.ui.components.BlackButton
+import dev.velum.app.platform.ChatGptOAuthLauncher
+import dev.velum.app.ui.components.ChatGptSignInButton
 import dev.velum.app.ui.components.OutlineButton
+import dev.velum.app.ui.components.VelumCard
 import dev.velum.app.ui.markdown.MarkdownPreview
-import dev.velum.app.ui.components.ScreenTopBar
+import dev.velum.app.ui.motion.Motion
+import dev.velum.app.ui.motion.PulsingDots
+import dev.velum.app.ui.theme.VelumAccentSubtle
+import dev.velum.app.ui.theme.VelumAiCyan
+import dev.velum.app.ui.theme.VelumAiPurple
 import dev.velum.app.ui.theme.VelumBg
+import dev.velum.app.ui.theme.VelumBlack
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
+import dev.velum.app.ui.theme.VelumOnBlack
+import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
+import dev.velum.app.ui.theme.velumType
+import dev.velum.core.model.ComputeMode
+import dev.velum.core.settings.ApiProtocolMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AskAcrossScreen(
     container: AppContainer,
@@ -55,163 +89,385 @@ fun AskAcrossScreen(
     /** Optional pre-filled Q&A for marketing / screenshot fixtures. */
     previewAnswer: AskAcrossRecordings.Answer? = null,
     initialQuestion: String = "",
+    onOpenApiSettings: (() -> Unit)? = null,
+    onOpenModelManager: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
     val recordings by remember(container) { container.repository.observeRecordings() }.collectAsState(emptyList())
+    val settings by container.settingsViewModel.settings.collectAsState()
+    val settingsUi by container.settingsViewModel.ui.collectAsState()
+    val chatGptSession by container.settingsViewModel.chatGptSession.collectAsState()
+    val localModels by container.localModelManager.states.collectAsState()
+
+    val readyLocalLlm = localModels.firstOrNull {
+        it.spec.kind == LocalModelKind.Llm && it.status == LocalModelStatus.Ready
+    }
+    val activeProfile = settings.profiles.firstOrNull { it.id == settings.activeProfileId }
+        ?: settings.profiles.firstOrNull()
+    val hasCloudReady = (chatGptSession?.isSignedIn == true) || settings.hasApiKey
+    val hasAnyAiReady = hasCloudReady || readyLocalLlm != null
+
+    val providerPillLabel = when {
+        chatGptSession?.isSignedIn == true && activeProfile?.protocol == ApiProtocolMode.ChatGptOAuth ->
+            "ChatGPT · ${chatGptSession?.activeModel ?: settings.chatModel ?: "gpt-5-mini"}"
+        settings.summaryMode == ComputeMode.Api && settings.hasApiKey && activeProfile != null ->
+            "${activeProfile.name} · ${settings.chatModel ?: "API"}"
+        readyLocalLlm != null -> "Local · ${readyLocalLlm.spec.displayName}"
+        else -> "Set up AI"
+    }
+
     var question by remember { mutableStateOf(initialQuestion) }
+    var lastAsked by remember { mutableStateOf<String?>(if (previewAnswer != null) initialQuestion else null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var answer by remember { mutableStateOf(previewAnswer) }
     var askJob by remember { mutableStateOf<Job?>(null) }
 
-    fun cancelAsk() {
-        askJob?.cancel()
+    fun submitQuestion(prompt: String) {
+        val trimmed = prompt.trim()
+        if (busy || trimmed.isEmpty()) return
+        question = ""
+        lastAsked = trimmed
+        busy = true
+        error = null
+        askJob = scope.launch {
+            try {
+                answer = container.askAcross.ask(trimmed)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (t: Exception) {
+                error = t.message?.takeIf { it.isNotBlank() } ?: strings.ux.genericError
+            } finally {
+                busy = false
+                askJob = null
+            }
+        }
     }
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(VelumBg)
+            .background(VelumBg),
     ) {
-        ScreenTopBar(strings.ux.askAcrossTitle, onBack = onBack)
+        // Slim AI Assistant Top Bar with active provider pill (modeled on Vezuna's ChatTopBar)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(VelumAiPurple, VelumAiCyan))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = strings.ux.askAcrossTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = VelumInk,
+                    modifier = Modifier.semantics { heading() },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(VelumAccentSubtle)
+                        .border(1.dp, VelumDivider, RoundedCornerShape(999.dp))
+                        .clickable(role = Role.Button) {
+                            if (readyLocalLlm != null && !hasCloudReady) {
+                                (onOpenModelManager ?: onOpenApiSettings)?.invoke()
+                            } else {
+                                (onOpenApiSettings ?: onOpenModelManager)?.invoke()
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = providerPillLabel,
+                        style = velumType().monoMeta,
+                        color = VelumInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .animateContentSize(Motion.contentSizeSpec()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(Modifier.padding(20.dp)) {
-                if (recordings.isEmpty() && previewAnswer == null) {
+            // Quick Connect Card when no Cloud or Local LLM is configured yet
+            if (!hasAnyAiReady && previewAnswer == null) {
+                VelumCard {
+                    Text(
+                        "Connect AI for your recordings",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = VelumInk,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Sign in with ChatGPT, bring your own OpenAI / Anthropic / Gemini key, or download an on-device model.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = VelumInkSecondary,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    if (ChatGptOAuthLauncher.isSupported) {
+                        ChatGptSignInButton(
+                            onClick = { container.settingsViewModel.signInWithChatGpt() },
+                            loading = settingsUi.chatGptSigningIn,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onOpenApiSettings != null) {
+                            OutlineButton(
+                                text = "BYOK API keys",
+                                onClick = onOpenApiSettings,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (onOpenModelManager != null) {
+                            OutlineButton(
+                                text = "Local models",
+                                onClick = onOpenModelManager,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (recordings.isEmpty() && previewAnswer == null) {
+                VelumCard {
                     Text(
                         strings.ux.askAcrossLibraryEmpty,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = VelumInkSecondary,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
                     )
-                    Spacer(Modifier.height(40.dp))
-                    return@Column
                 }
-
-                Text(strings.ux.askAcrossHint, color = VelumInkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
-                Spacer(Modifier.height(16.dp))
-                BasicTextField(
-                    value = question,
-                    onValueChange = { question = it },
-                    enabled = !busy,
-                    textStyle = TextStyle(color = VelumInk, fontSize = 16.sp, lineHeight = 22.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(96.dp)
-                        .border(1.dp, VelumDivider, RoundedCornerShape(12.dp))
-                        .padding(14.dp),
-                    decorationBox = { inner ->
-                        if (question.isEmpty()) {
-                            Text(strings.ux.askAcrossPlaceholder, color = VelumInkSecondary, fontSize = 16.sp)
-                        }
-                        inner()
-                    },
+            } else if (answer == null && !busy) {
+                // Starter Prompt Cards
+                Text(
+                    strings.ux.askAcrossHint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VelumInkSecondary,
                 )
-                Spacer(Modifier.height(12.dp))
+                val starters = listOf(
+                    "Summarize key decisions from my latest recordings",
+                    "List all action items and owners",
+                    "Draft a follow-up email from the last meeting",
+                    "What open questions still need answers?",
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    starters.forEach { starter ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(VelumShapes.Card)
+                                .background(VelumSurface)
+                                .border(1.dp, VelumDivider, VelumShapes.Card)
+                                .clickable(role = Role.Button) { submitQuestion(starter) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Text(
+                                text = starter,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = VelumInk,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // User bubble
+            lastAsked?.takeIf { it.isNotBlank() }?.let { asked ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    BlackButton(
-                        if (busy) strings.generating else strings.askAiSend,
-                        {
-                            if (busy || question.isBlank()) return@BlackButton
-                            busy = true
-                            error = null
-                            askJob = scope.launch {
-                                try {
-                                    answer = container.askAcross.ask(question)
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    error = strings.ux.genericError
-                                } finally {
-                                    busy = false
-                                    askJob = null
-                                }
-                            }
-                        },
-                        enabled = question.isNotBlank() && !busy,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (busy) {
-                        OutlineButton(
-                            text = strings.cancel,
-                            onClick = { cancelAsk() },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                if (busy) {
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 4.dp))
+                            .background(VelumBlack)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = VelumInk,
-                        )
                         Text(
-                            strings.generating,
-                            color = VelumInkSecondary,
-                            fontSize = 14.sp,
+                            text = asked,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = VelumOnBlack,
                         )
                     }
                 }
-                error?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Text(it, color = VelumInk, fontSize = 14.sp)
+            }
+
+            // Streaming / Generating Bubble with Vezuna PulsingDots
+            if (busy) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp))
+                        .background(VelumSurface)
+                        .border(1.dp, VelumDivider, RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PulsingDots(color = VelumInk)
+                    Text(
+                        strings.generating,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VelumInkSecondary,
+                    )
                 }
-                val current = answer
-                if (current == null && !busy) {
-                    Spacer(Modifier.height(24.dp))
-                    Text(strings.ux.askAcrossEmpty, color = VelumInkSecondary, fontSize = 14.sp)
-                } else if (current != null) {
-                    Spacer(Modifier.height(24.dp))
-                    Text(strings.ux.askAcrossAnswer, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = VelumInk)
+            }
+
+            error?.let {
+                Text(
+                    it,
+                    color = VelumDestructive,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+
+            // Assistant Answer Bubble + Citations
+            answer?.let { current ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp))
+                        .background(VelumSurface)
+                        .border(1.dp, VelumDivider, RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp))
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        strings.ux.askAcrossAnswer,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VelumInkSecondary,
+                    )
                     Spacer(Modifier.height(8.dp))
                     MarkdownPreview(current.markdown)
-                    if (current.citations.isNotEmpty()) {
-                        Spacer(Modifier.height(20.dp))
-                        Text(strings.ux.askAcrossSources, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Spacer(Modifier.height(8.dp))
-                        current.citations.forEachIndexed { index, citation ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(VelumSurface)
-                                    .clickable { onOpenCitation(citation.recordingId, citation.offsetSeconds) }
-                                    .padding(14.dp),
-                            ) {
-                                Text(
-                                    "[${index + 1}] ${citation.title} · ${citation.timestampLabel}",
-                                    fontWeight = FontWeight.Medium,
-                                    color = VelumInk,
-                                    fontSize = 14.sp,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    citation.snippet,
-                                    color = VelumInkSecondary,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    maxLines = 4,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
+                }
+                if (current.citations.isNotEmpty()) {
+                    Text(
+                        strings.ux.askAcrossSources,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = VelumInk,
+                    )
+                    current.citations.forEachIndexed { index, citation ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(VelumShapes.Card)
+                                .background(VelumSurface)
+                                .border(1.dp, VelumDivider, VelumShapes.Card)
+                                .clickable(role = Role.Button) {
+                                    onOpenCitation(citation.recordingId, citation.offsetSeconds)
+                                }
+                                .padding(14.dp),
+                        ) {
+                            Text(
+                                "[${index + 1}] ${citation.title} · ${citation.timestampLabel}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = VelumInk,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                citation.snippet,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VelumInkSecondary,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(40.dp))
+            }
+
+            Spacer(Modifier.height(12.dp))
+        }
+
+        // Pill Composer Bar (modeled on Vezuna's 26dp-radius ChatComposerBar)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(VelumSurface)
+                .border(1.dp, VelumDivider, RoundedCornerShape(26.dp))
+                .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicTextField(
+                value = question,
+                onValueChange = { question = it },
+                enabled = !busy,
+                maxLines = 4,
+                cursorBrush = SolidColor(VelumInk),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = VelumInk),
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                decorationBox = { inner ->
+                    if (question.isEmpty()) {
+                        Text(
+                            strings.ux.askAcrossPlaceholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = VelumInkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                },
+            )
+            val canSend = question.isNotBlank() && !busy
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(44.dp, 44.dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (busy || canSend) VelumBlack else VelumAccentSubtle)
+                    .clickable(
+                        enabled = busy || canSend,
+                        role = Role.Button,
+                    ) {
+                        if (busy) {
+                            askJob?.cancel()
+                        } else {
+                            submitQuestion(question)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (busy) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.Send,
+                    contentDescription = if (busy) strings.cancel else strings.askAiSend,
+                    tint = if (busy || canSend) VelumOnBlack else VelumInkSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

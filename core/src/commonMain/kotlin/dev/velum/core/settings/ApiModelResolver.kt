@@ -21,6 +21,9 @@ enum class ApiProtocolMode {
 
     /** Anthropic-compatible (`/v1/models`, `/v1/messages`, `x-api-key` + `anthropic-version: 2023-06-01`). */
     AnthropicCompatible,
+
+    /** Sign in with ChatGPT OAuth 2.0 + PKCE (`/v1/models`, `/v1/responses`, `Authorization: Bearer <oauth>`). */
+    ChatGptOAuth,
 }
 
 enum class ApiProviderPreset(
@@ -30,6 +33,7 @@ enum class ApiProviderPreset(
 ) {
     OpenAi("OpenAI", "https://api.openai.com/v1", ApiProtocolMode.OpenAiCompatible),
     Anthropic("Anthropic", "https://api.anthropic.com/v1", ApiProtocolMode.AnthropicCompatible),
+    Gemini("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", ApiProtocolMode.OpenAiCompatible),
     CustomOpenAi("Custom OpenAI", "https://api.openai.com/v1", ApiProtocolMode.OpenAiCompatible),
     CustomAnthropic("Custom Anthropic", "https://api.anthropic.com/v1", ApiProtocolMode.AnthropicCompatible),
 }

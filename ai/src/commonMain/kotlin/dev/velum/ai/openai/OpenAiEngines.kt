@@ -1,9 +1,13 @@
 package dev.velum.ai.openai
 
 import dev.velum.ai.AiApiException
+import dev.velum.ai.ChatGptOAuthClient
 import dev.velum.ai.ChatMessage
 import dev.velum.ai.MissingApiKeyException
 import dev.velum.ai.OpenAiCompatibleClient
+import dev.velum.core.integrations.ChatGptOAuth
+import dev.velum.core.integrations.ChatGptOAuthStore
+import io.ktor.client.HttpClient
 import dev.velum.ai.audio.PcmWav
 import dev.velum.ai.engine.AudioInput
 import dev.velum.ai.engine.DiarizationResult
@@ -104,6 +108,8 @@ class OpenAiDiarizer : Diarizer {
 class OpenAiLlmEngine(
     private val client: OpenAiCompatibleClient,
     private val settings: SettingsRepository,
+    private val chatGptOAuthStore: ChatGptOAuthStore? = null,
+    private val oauthHttpClient: HttpClient? = null,
 ) : LlmEngine {
     override val engineId: String = "openai-llm"
 
@@ -118,13 +124,7 @@ class OpenAiLlmEngine(
             else -> null
         }
         val resolved = settings.resolveApiModel(request.apiTask, override)
-        val key = settings.getProfileApiKey(resolved.profileId).orEmpty()
-        if (key.isBlank()) {
-            throw MissingApiKeyException(
-                "API key required for API summaries. Add your OpenAI-compatible key in Settings → AI provider.",
-            )
-        }
-        val model = resolved.modelId.ifBlank { "gpt-4o-mini" }
+        val isChatGptOAuth = resolved.protocol == ApiProtocolMode.ChatGptOAuth
         val system = buildString {
             append(request.systemPrompt)
             val lang = request.outputLanguage.trim().lowercase()
@@ -133,16 +133,71 @@ class OpenAiLlmEngine(
                 append(SummaryLocalization.languageInstruction(lang))
             }
         }
-        val text = client.chatCompletion(
-            baseUrl = resolved.baseUrl,
-            apiKey = key,
-            model = model,
-            messages = listOf(
-                ChatMessage(role = "system", content = system),
-                ChatMessage(role = "user", content = request.userPrompt),
-            ),
-            protocol = resolved.protocol,
+        val messages = listOf(
+            ChatMessage(role = "system", content = system),
+            ChatMessage(role = "user", content = request.userPrompt),
         )
+        var model = resolved.modelId.ifBlank { if (isChatGptOAuth) "gpt-5-mini" else "gpt-4o-mini" }
+
+        val text = if (isChatGptOAuth) {
+            val store = chatGptOAuthStore
+                ?: throw MissingApiKeyException("Sign in with ChatGPT in Settings → AI provider first.")
+            val http = oauthHttpClient
+                ?: throw MissingApiKeyException("ChatGPT OAuth HTTP client unavailable.")
+            var token = ChatGptOAuthClient.getValidAccessToken(http, store)
+            try {
+                client.chatCompletion(
+                    baseUrl = resolved.baseUrl,
+                    apiKey = token,
+                    model = model,
+                    messages = messages,
+                    protocol = ApiProtocolMode.ChatGptOAuth,
+                )
+            } catch (e: AiApiException) {
+                when (e.status) {
+                    401 -> {
+                        token = ChatGptOAuthClient.getValidAccessToken(http, store, forceRefresh = true)
+                        client.chatCompletion(
+                            baseUrl = resolved.baseUrl,
+                            apiKey = token,
+                            model = model,
+                            messages = messages,
+                            protocol = ApiProtocolMode.ChatGptOAuth,
+                        )
+                    }
+                    400, 404 -> {
+                        val available = runCatching {
+                            client.listModels(resolved.baseUrl, token, ApiProtocolMode.ChatGptOAuth)
+                        }.getOrDefault(emptyList())
+                        val fallback = ChatGptOAuth.pickPreferredModel(available)?.takeIf { it != model }
+                            ?: throw e
+                        model = fallback
+                        client.chatCompletion(
+                            baseUrl = resolved.baseUrl,
+                            apiKey = token,
+                            model = model,
+                            messages = messages,
+                            protocol = ApiProtocolMode.ChatGptOAuth,
+                        )
+                    }
+                    else -> throw e
+                }
+            }
+        } else {
+            val key = settings.getProfileApiKey(resolved.profileId).orEmpty()
+            if (key.isBlank()) {
+                throw MissingApiKeyException(
+                    "API key required for API summaries. Add your OpenAI-compatible key in Settings → AI provider.",
+                )
+            }
+            client.chatCompletion(
+                baseUrl = resolved.baseUrl,
+                apiKey = key,
+                model = model,
+                messages = messages,
+                protocol = resolved.protocol,
+            )
+        }
         return LlmResult(
             text = text,
             engineId = engineId,

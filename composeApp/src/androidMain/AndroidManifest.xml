@@ -37,6 +37,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Velum.Splash"
             android:windowSoftInputMode="adjustResize"
             android:enableOnBackInvokedCallback="true">
@@ -59,6 +60,13 @@
                 <data android:scheme="content" />
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="application/ogg" />
+            </intent-filter>
+            <!-- Return from Sign in with ChatGPT loopback callback page. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="velum" android:host="oauth" />
             </intent-filter>
         </activity>
 
