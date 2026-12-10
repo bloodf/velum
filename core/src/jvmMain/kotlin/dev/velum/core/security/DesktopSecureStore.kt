@@ -2,10 +2,11 @@ package dev.velum.core.security
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.Properties
 import kotlin.io.path.exists
 import kotlin.io.path.inputStream
-import kotlin.io.path.outputStream
 
 /**
  * Desktop [SecureStore].
@@ -35,8 +36,37 @@ class DesktopSecureStore private constructor(
     }
 
     private fun flush() {
-        Files.createDirectories(file.parent)
-        file.outputStream().use { props.store(it, "Velum secure settings — do not commit") }
+        val parent = file.parent
+        if (parent != null) {
+            Files.createDirectories(parent)
+            runCatching {
+                Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("rwx------"))
+            }
+        }
+        val tmp = try {
+            Files.createTempFile(
+                parent ?: Path.of("."),
+                "secure-",
+                ".tmp",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")),
+            )
+        } catch (_: UnsupportedOperationException) {
+            Files.createTempFile(parent ?: Path.of("."), "secure-", ".tmp")
+        }
+        try {
+            Files.newOutputStream(tmp).use { props.store(it, "Velum secure settings — do not commit") }
+            runCatching {
+                Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"))
+            }
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: Exception) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmp) }
+            throw t
+        }
     }
 
     override suspend fun putString(key: String, value: String) {

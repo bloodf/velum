@@ -39,7 +39,10 @@ fun main() = application {
             sweepOrphanPcmSpill(System.currentTimeMillis() - STALE_PCM_SPILL_AGE_MS)
             container.requeueStrandedRecordings()
         }
-        syncDaemon.start(this)
+        // Only expose LAN TCP + mDNS when the user has at least one active paired peer (#66).
+        if (container.p2pSync.peerStore.activePeers().isNotEmpty()) {
+            syncDaemon.start(this)
+        }
         if (MacosNativeBridge.isAvailable) {
             meetingDetector.start(this)
         }

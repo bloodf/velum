@@ -3,11 +3,17 @@ package dev.velum.core.security
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
  * Locates or extracts the bundled `velum-macos-helper` binary on macOS.
  * Never logs secret payloads; callers pass secrets only over stdin/stdout.
+ *
+ * Security: never resolves CWD-relative binaries in production (prevents CWD binary hijacking
+ * when launched from an untrusted directory). Extracts into a 0700 directory with 0700 mode
+ * and verifies SHA-256 against the bundled classpath resource before execution.
  */
 object MacosHelperLocator {
     @Volatile
@@ -23,40 +29,80 @@ object MacosHelperLocator {
         // 1. Explicit override (e.g. packaged .app Resources or CI/dev env).
         System.getenv("VELUM_MACOS_HELPER")?.takeIf { it.isNotBlank() }?.let { path ->
             val f = File(path)
-            if (f.isFile && f.canExecute()) {
+            if (f.isAbsolute && f.isFile && f.canExecute()) {
                 cachedBinary = f
                 return f
             }
         }
 
-        // 2. Local build output in repo workspace during desktopRun / tests.
-        val candidates = listOf(
-            File("build/macos-helper/velum-macos-helper"),
-            File("../build/macos-helper/velum-macos-helper"),
-            File("composeApp/build/macos-helper/velum-macos-helper"),
-        )
-        candidates.firstOrNull { it.isFile && it.canExecute() }?.let { found ->
-            cachedBinary = found
-            return found
+        // 2. Opt-in dev workspace paths only when explicitly enabled via JVM property.
+        if (System.getProperty("velum.dev.helper") == "true") {
+            val candidates = listOf(
+                File("build/macos-helper/velum-macos-helper"),
+                File("../build/macos-helper/velum-macos-helper"),
+                File("composeApp/build/macos-helper/velum-macos-helper"),
+            )
+            candidates.firstOrNull { it.isFile && it.canExecute() }?.let { found ->
+                cachedBinary = found
+                return found
+            }
         }
 
-        // 3. Extract from classpath resource (`macos/velum-macos-helper`) into ~/.velum/bin/.
-        val stream = MacosHelperLocator::class.java.classLoader
+        // 3. Extract from classpath resource (`macos/velum-macos-helper`) into 0700 ~/.velum/bin/.
+        val bytes = MacosHelperLocator::class.java.classLoader
             ?.getResourceAsStream("macos/velum-macos-helper")
+            ?.use { it.readBytes() }
             ?: return null
+        val expectedSha = sha256(bytes)
+
         return runCatching {
-            val dir = File(System.getProperty("user.home"), ".velum/bin").apply { mkdirs() }
-            val target = File(dir, "velum-macos-helper")
-            val tmp = File(dir, "velum-macos-helper.${System.nanoTime()}.tmp")
-            stream.use { input ->
-                Files.copy(input, tmp.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            val velumDir = File(System.getProperty("user.home"), ".velum").toPath()
+            val binDir = velumDir.resolve("bin")
+            Files.createDirectories(binDir)
+            runCatching {
+                val ownerOnlyDir = PosixFilePermissions.fromString("rwx------")
+                Files.setPosixFilePermissions(velumDir, ownerOnlyDir)
+                Files.setPosixFilePermissions(binDir, ownerOnlyDir)
             }
-            tmp.setExecutable(true, true)
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            cachedBinary = target
-            target
+            val target = binDir.resolve("velum-macos-helper")
+            if (Files.isRegularFile(target) && !Files.isSymbolicLink(target)) {
+                val existingSha = runCatching { sha256(Files.readAllBytes(target)) }.getOrNull()
+                if (existingSha != null && existingSha.contentEquals(expectedSha)) {
+                    runCatching { Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------")) }
+                    val file = target.toFile()
+                    if (file.canExecute()) {
+                        cachedBinary = file
+                        return@runCatching file
+                    }
+                }
+            }
+            val tmp = Files.createTempFile(
+                binDir,
+                "velum-macos-helper-",
+                ".tmp",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")),
+            )
+            try {
+                Files.write(tmp, bytes)
+                val writtenSha = sha256(Files.readAllBytes(tmp))
+                check(writtenSha.contentEquals(expectedSha)) { "Extracted helper SHA-256 mismatch" }
+                try {
+                    Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: Exception) {
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
+                }
+                val file = target.toFile()
+                cachedBinary = file
+                file
+            } catch (t: Throwable) {
+                runCatching { Files.deleteIfExists(tmp) }
+                throw t
+            }
         }.getOrNull()
     }
+
+    private fun sha256(bytes: ByteArray): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
 
     data class HelperExecResult(
         val exitCode: Int,

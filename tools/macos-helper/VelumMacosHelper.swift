@@ -463,12 +463,14 @@ private func runCapture(_ args: [String]) -> Int32 {
     let channels: UInt16 = dualChannel ? 2 : 1
     let sampleRate: Double = 16_000.0
 
-    let fileUrl = URL(fileURLWithPath: outputPath)
-    FileManager.default.createFile(atPath: outputPath, contents: wavHeader(dataBytes: 0, sampleRate: 16_000, channels: channels))
-    guard let handle = try? FileHandle(forWritingTo: fileUrl) else {
+    // Create output WAV with owner-only 0600 permissions and O_NOFOLLOW to prevent symlink clobbering.
+    let fd = open(outputPath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+    guard fd >= 0 else {
         printJson(["event": "error", "message": "Cannot open output WAV for writing"])
         return 1
     }
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    handle.write(wavHeader(dataBytes: 0, sampleRate: 16_000, channels: channels))
     handle.seekToEndOfFile()
 
     let micRing = PcmRingBuffer()

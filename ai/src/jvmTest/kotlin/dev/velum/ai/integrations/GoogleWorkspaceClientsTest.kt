@@ -118,9 +118,9 @@ class GoogleWorkspaceClientsTest {
                 url.contains("uploadType=resumable") -> respond(
                     "",
                     HttpStatusCode.OK,
-                    headersOf(HttpHeaders.Location, "https://upload.example.com/session-1"),
+                    headersOf(HttpHeaders.Location, "https://www.googleapis.com/upload/drive/v3/sessions/session-1"),
                 )
-                url == "https://upload.example.com/session-1" -> {
+                url == "https://www.googleapis.com/upload/drive/v3/sessions/session-1" -> {
                     val range = req.headers[HttpHeaders.ContentRange].orEmpty()
                     if (range.startsWith("bytes */")) {
                         // Report first 100 bytes received

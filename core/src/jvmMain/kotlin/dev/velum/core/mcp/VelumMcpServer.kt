@@ -141,7 +141,7 @@ class VelumMcpServer(
             "get_recording" -> {
                 val recId = args["id"]?.jsonPrimitive?.content?.trim().orEmpty()
                 if (recId.isEmpty()) return errorResponse(id, -32602, "Missing required argument: id")
-                val r = repository.getRecording(recId)
+                val r = repository.getRecording(recId)?.takeIf { it.trashed == 0L }
                     ?: return errorResponse(id, -32004, "Recording not found: $recId")
                 val speakers = repository.getSpeakers(recId)
                 buildJsonObject {
@@ -172,7 +172,9 @@ class VelumMcpServer(
             "list_speakers" -> {
                 val recId = args["recording_id"]?.jsonPrimitive?.content?.trim().orEmpty()
                 if (recId.isEmpty()) return errorResponse(id, -32602, "Missing required argument: recording_id")
-                val speakers = repository.getSpeakers(recId)
+                val r = repository.getRecording(recId)?.takeIf { it.trashed == 0L }
+                    ?: return errorResponse(id, -32004, "Recording not found: $recId")
+                val speakers = repository.getSpeakers(r.id)
                 buildJsonArray {
                     speakers.forEach { s ->
                         add(
@@ -274,7 +276,7 @@ object VelumCli {
             }
             "show" -> {
                 val id = args.getOrNull(1) ?: return "Usage: velum-cli show <recordingId>"
-                val r = repository.getRecording(id) ?: return "Not found: $id"
+                val r = repository.getRecording(id)?.takeIf { it.trashed == 0L } ?: return "Not found: $id"
                 buildString {
                     appendLine("# ${r.title}")
                     if (!r.summary_markdown.isNullOrBlank()) {
@@ -290,7 +292,8 @@ object VelumCli {
             }
             "speakers" -> {
                 val id = args.getOrNull(1) ?: return "Usage: velum-cli speakers <recordingId>"
-                repository.getSpeakers(id).joinToString("\n") { s ->
+                val r = repository.getRecording(id)?.takeIf { it.trashed == 0L } ?: return "Not found: $id"
+                repository.getSpeakers(r.id).joinToString("\n") { s ->
                     val name = s.display_name?.takeIf { it.isNotBlank() } ?: s.label
                     "$name\t${s.talk_seconds}s"
                 }

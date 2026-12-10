@@ -67,7 +67,10 @@ data class OAuthTokenBundle(
     val refreshToken: String? = null,
     val expiresAtEpochSeconds: Long? = null,
     val scope: String? = null,
-)
+) {
+    override fun toString(): String =
+        "OAuthTokenBundle(accessToken=<redacted>, refreshToken=${if (refreshToken != null) "<redacted>" else "null"}, expiresAtEpochSeconds=$expiresAtEpochSeconds, scope=$scope)"
+}
 
 /**
  * Builds the Google OAuth authorization URL when a client ID is configured.

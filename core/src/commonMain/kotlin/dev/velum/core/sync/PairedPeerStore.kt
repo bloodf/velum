@@ -86,10 +86,16 @@ class PairedPeerStore(
     suspend fun isActivePublicKey(publicKey: ByteArray): PairedPeer? {
         if (publicKey.size != X25519.KEY_BYTES) return null
         val target = Base64.encode(publicKey)
+        if (target in retiredPublicKeys()) return null
         return listPeers().firstOrNull { !it.revoked && it.publicKeyBase64 == target }
     }
 
     suspend fun upsertPeer(peer: PairedPeer) {
+        if (!peer.revoked) {
+            require(peer.publicKeyBase64 !in retiredPublicKeys()) {
+                "Cannot re-activate a revoked peer public key"
+            }
+        }
         val current = listPeers().filterNot { it.peerId == peer.peerId }
         savePeers(current + peer)
     }
@@ -105,9 +111,16 @@ class PairedPeerStore(
 
     suspend fun revokePeer(peerId: String): Boolean {
         val peers = listPeers()
-        if (peers.none { it.peerId == peerId }) return false
+        val target = peers.firstOrNull { it.peerId == peerId } ?: return false
+        val retired = retiredPublicKeys() + target.publicKeyBase64
+        store.putString(KEY_RETIRED_KEYS, json.encodeToString(retired.toList()))
         savePeers(peers.map { if (it.peerId == peerId) it.copy(revoked = true) else it })
         return true
+    }
+
+    private suspend fun retiredPublicKeys(): Set<String> {
+        val raw = store.getString(KEY_RETIRED_KEYS) ?: return emptySet()
+        return runCatching { json.decodeFromString<List<String>>(raw).toSet() }.getOrDefault(emptySet())
     }
 
     suspend fun removePeer(peerId: String) {
@@ -135,5 +148,6 @@ class PairedPeerStore(
     companion object {
         const val KEY_LOCAL_IDENTITY = "sync.local_identity_v1"
         const val KEY_PAIRED_PEERS = "sync.paired_peers_v1"
+        const val KEY_RETIRED_KEYS = "sync.retired_keys_v1"
     }
 }

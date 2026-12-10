@@ -41,8 +41,9 @@ class ManagedIntegrationBrokerClient(
     }
 
     override suspend fun connectUrl(provider: String): String {
+        val safeProvider = requireSafeProvider(provider)
         val token = account.currentSession()?.accessToken ?: error("Cloud sign-in required")
-        val resp = http.post("${config.baseUrl}/v1/integrations/$provider/connect-url") {
+        val resp = http.post("${config.baseUrl}/v1/integrations/$safeProvider/connect-url") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         check(resp.status.isSuccess()) { "Connect URL failed (HTTP ${resp.status.value})" }
@@ -51,11 +52,12 @@ class ManagedIntegrationBrokerClient(
     }
 
     override suspend fun disconnect(provider: String) {
+        val safeProvider = requireSafeProvider(provider)
         val token = account.currentSession()?.accessToken ?: error("Cloud sign-in required")
-        val resp = http.delete("${config.baseUrl}/v1/integrations/$provider") {
+        val resp = http.delete("${config.baseUrl}/v1/integrations/$safeProvider") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
-        check(resp.status.isSuccess()) { "Disconnect $provider failed (HTTP ${resp.status.value})" }
+        check(resp.status.isSuccess()) { "Disconnect $safeProvider failed (HTTP ${resp.status.value})" }
     }
 
     override suspend fun exportNoteViaBroker(
@@ -64,8 +66,9 @@ class ManagedIntegrationBrokerClient(
         title: String,
         markdown: String,
     ): String {
+        val safeProvider = requireSafeProvider(provider)
         val token = account.currentSession()?.accessToken ?: error("Cloud sign-in required")
-        val resp = http.post("${config.baseUrl}/v1/integrations/$provider/export") {
+        val resp = http.post("${config.baseUrl}/v1/integrations/$safeProvider/export") {
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject {
@@ -74,8 +77,20 @@ class ManagedIntegrationBrokerClient(
                 put("markdown", markdown)
             }.toString())
         }
-        check(resp.status.isSuccess()) { "Managed export to $provider failed (HTTP ${resp.status.value})" }
+        check(resp.status.isSuccess()) { "Managed export to $safeProvider failed (HTTP ${resp.status.value})" }
         return json.parseToJsonElement(resp.bodyAsText()).jsonObject["remote_id"]?.jsonPrimitive?.content
             ?: error("Managed export response missing remote_id")
+    }
+
+    private companion object {
+        private val SAFE_PROVIDER = Regex("^[a-zA-Z0-9._-]{1,64}$")
+
+        fun requireSafeProvider(provider: String): String {
+            val trimmed = provider.trim()
+            require(SAFE_PROVIDER.matches(trimmed) && trimmed != "." && trimmed != ".." && !trimmed.contains("..")) {
+                "Invalid integration provider identifier"
+            }
+            return trimmed
+        }
     }
 }

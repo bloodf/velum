@@ -49,6 +49,7 @@ import dev.velum.app.i18n.Strings
 import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
+import dev.velum.app.ui.components.SettingsSkeleton
 import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
@@ -166,7 +167,7 @@ fun VoiceProfilesScreen(
                 )
                 Spacer(Modifier.height(16.dp))
                 if (!loaded && status == null) {
-                    CircularProgressIndicator()
+                    SettingsSkeleton()
                 } else if (!loaded) {
                     Text(status.orEmpty(), color = VelumInkSecondary)
                     Spacer(Modifier.height(8.dp))
@@ -282,7 +283,7 @@ fun VoiceProfilesScreen(
                         strings.added.voiceProfilesExportCopy,
                         {
                             // The platform can refuse the copy (no clipboard). Say so instead of claiming success.
-                            exportCopy = if (copyToClipboard(payload)) VoiceExportCopy.COPIED else VoiceExportCopy.FAILED
+                            exportCopy = if (copyToClipboard(payload, sensitive = true)) VoiceExportCopy.COPIED else VoiceExportCopy.FAILED
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )

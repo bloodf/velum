@@ -86,10 +86,14 @@ class StoreCloudClientsTest {
                     relayedFrameB64 = Regex("\"frame_base64\":\"([^\"]+)\"").find(body)?.groupValues?.get(1)
                     respond("""{"ok":true}""", HttpStatusCode.OK)
                 }
-                path == "/v1/relay/poll" -> respond(
-                    """{"frame_base64":"${relayedFrameB64.orEmpty()}"}""",
-                    HttpStatusCode.OK,
-                )
+                path == "/v1/relay/poll" -> {
+                    assertEquals("sess-1", req.headers["X-Velum-Relay-Token"])
+                    assertNull(req.url.parameters["session_token"])
+                    respond(
+                        """{"frame_base64":"${relayedFrameB64.orEmpty()}"}""",
+                        HttpStatusCode.OK,
+                    )
+                }
                 path == "/v1/integrations" -> respond("""{"providers":["google","notion"]}""", HttpStatusCode.OK)
                 path == "/v1/integrations/notion/export" -> respond("""{"remote_id":"page-99"}""", HttpStatusCode.OK)
                 else -> respond("unexpected $path", HttpStatusCode.BadRequest)
@@ -131,10 +135,12 @@ class StoreCloudClientsTest {
         relay.sendFrame("opaque-e2ee-frame".encodeToByteArray())
         assertEquals("opaque-e2ee-frame", relay.receiveFrame()?.decodeToString())
 
-        // 5. Managed integration broker (#82)
+        // 5. Managed integration broker (#82) + path traversal rejection
         val broker = ManagedIntegrationBrokerClient(config, http, account)
         assertEquals(listOf("google", "notion"), broker.listConnectedProviders())
         assertEquals("page-99", broker.exportNoteViaBroker("notion", "db-1", "Notes", "## Summary"))
+        assertTrue(runCatching { broker.disconnect("../account") }.isFailure)
+        assertTrue(runCatching { backup.downloadEncryptedBackup("../other", "pass") }.isFailure)
 
         // 6. Self-service LGPD/GDPR account deletion clears local session (#83)
         account.deleteAccountAndAllData()

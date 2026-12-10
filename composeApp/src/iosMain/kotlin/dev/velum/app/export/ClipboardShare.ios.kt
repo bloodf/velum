@@ -1,6 +1,6 @@
 package dev.velum.app.export
 
-actual fun copyToClipboard(text: String): Boolean {
+actual fun copyToClipboard(text: String, sensitive: Boolean): Boolean {
     // iOS host deferred.
     return false
 }

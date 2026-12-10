@@ -4,16 +4,23 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.PersistableBundle
 import androidx.core.content.FileProvider
 import dev.velum.app.platform.ShareTextHolder
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-actual fun copyToClipboard(text: String): Boolean {
+actual fun copyToClipboard(text: String, sensitive: Boolean): Boolean {
     val context = ShareTextHolder.context ?: return false
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
-    clipboard.setPrimaryClip(ClipData.newPlainText("Velum", text))
+    val clip = ClipData.newPlainText("Velum", text)
+    if (sensitive) {
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+    }
+    clipboard.setPrimaryClip(clip)
     return true
 }
 

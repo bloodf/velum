@@ -1,10 +1,18 @@
 package dev.velum.app.platform
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
 
 actual fun recordingsDirectoryPath(): String {
-    val dir = File(System.getProperty("user.home"), ".velum/recordings")
+    val root = File(System.getProperty("user.home"), ".velum")
+    val dir = File(root, "recordings")
     if (!dir.exists()) dir.mkdirs()
+    runCatching {
+        val ownerOnly = PosixFilePermissions.fromString("rwx------")
+        Files.setPosixFilePermissions(root.toPath(), ownerOnly)
+        Files.setPosixFilePermissions(dir.toPath(), ownerOnly)
+    }
     return dir.absolutePath
 }
 

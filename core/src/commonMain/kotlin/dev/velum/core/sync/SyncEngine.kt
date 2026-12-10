@@ -211,6 +211,9 @@ class SyncEngine(
         val store = audioStore ?: return 0
         var received = 0
         for (offer in offers) {
+            if (!SHA256_HEX_REGEX.matches(offer.sha256Hex)) {
+                throw SyncAuthException("Invalid audio offer sha256Hex")
+            }
             if (offer.totalBytes <= 0 || offer.totalBytes > ChunkedAudioProtocol.MAX_AUDIO_BYTES) {
                 channel.send(json.encodeToString<ChunkedAudioProtocol.Message>(
                     ChunkedAudioProtocol.Message.Have(offer.recordingId, offer.sha256Hex),
@@ -223,17 +226,31 @@ class SyncEngine(
                 ).encodeToByteArray())
                 continue
             }
-            val resumeOffset = store.partialOffset(offer.sha256Hex)
+            val resumeOffset = store.partialOffset(offer.sha256Hex).coerceAtLeast(0L)
             channel.send(json.encodeToString<ChunkedAudioProtocol.Message>(
                 ChunkedAudioProtocol.Message.Want(offer.recordingId, offer.sha256Hex, resumeOffset),
             ).encodeToByteArray())
 
+            var expectedOffset = resumeOffset
             while (true) {
                 val raw = channel.receive() ?: throw SyncAuthException("Peer closed during audio transfer")
                 when (val msg = json.decodeFromString<ChunkedAudioProtocol.Message>(raw.decodeToString())) {
                     is ChunkedAudioProtocol.Message.Chunk -> {
+                        if (msg.recordingId != offer.recordingId) {
+                            throw SyncAuthException("Unexpected recordingId in audio chunk")
+                        }
+                        if (msg.offset != expectedOffset) {
+                            throw SyncAuthException("Out-of-order audio chunk offset=${msg.offset} expected=$expectedOffset")
+                        }
                         val bytes = Base64.decode(msg.dataBase64)
+                        if (bytes.size > ChunkedAudioProtocol.CHUNK_SIZE_BYTES) {
+                            throw SyncAuthException("Audio chunk exceeds max size (${bytes.size})")
+                        }
+                        if (expectedOffset + bytes.size.toLong() > offer.totalBytes) {
+                            throw SyncAuthException("Audio chunks exceed declared totalBytes (${offer.totalBytes})")
+                        }
                         store.appendPartial(offer.sha256Hex, msg.offset, bytes)
+                        expectedOffset += bytes.size.toLong()
                     }
                     is ChunkedAudioProtocol.Message.Done -> {
                         if (store.commitPartial(offer.sha256Hex, offer.totalBytes)) {
@@ -323,6 +340,7 @@ class SyncEngine(
     }
 
     companion object {
+        private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
         const val ENTITY_RECORDING = "recording"
         const val ENTITY_TEMPLATE = "template"
         const val ENTITY_VOICE_PROFILE = "voice_profile"

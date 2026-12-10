@@ -6,11 +6,13 @@ import java.io.EOFException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 
 /**
@@ -19,7 +21,11 @@ import kotlinx.coroutines.withContext
  */
 class TcpSyncLink(
     private val socket: Socket,
+    initialMaxFrameBytes: Int = MAX_FRAME_BYTES,
 ) : SyncTransportLink {
+    @Volatile
+    var maxFrameBytes: Int = initialMaxFrameBytes
+
     private val input = DataInputStream(socket.getInputStream())
     private val output = DataOutputStream(socket.getOutputStream())
 
@@ -36,8 +42,9 @@ class TcpSyncLink(
         } catch (_: EOFException) {
             return@withContext null
         }
-        if (len < 0 || len > MAX_FRAME_BYTES) {
-            throw SyncAuthException("Invalid sync frame length: $len")
+        val limit = maxFrameBytes
+        if (len < 0 || len > limit) {
+            throw SyncAuthException("Invalid sync frame length: $len (limit=$limit)")
         }
         val buf = ByteArray(len)
         input.readFully(buf)
@@ -50,6 +57,7 @@ class TcpSyncLink(
     }
 
     companion object {
+        const val MAX_HANDSHAKE_FRAME_BYTES = 4 * 1024
         const val MAX_FRAME_BYTES = 4 * 1024 * 1024
     }
 }
@@ -69,6 +77,8 @@ class TcpSyncServer(
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
     private val running = AtomicBoolean(false)
+    private val clientSlots = Semaphore(MAX_CONCURRENT_CLIENTS)
+    private val activeSockets = Collections.synchronizedSet(mutableSetOf<Socket>())
 
     val boundPort: Int get() = serverSocket?.localPort ?: -1
 
@@ -84,8 +94,18 @@ class TcpSyncServer(
                 } catch (_: Exception) {
                     break
                 }
+                if (!clientSlots.tryAcquire()) {
+                    runCatching { client.close() }
+                    continue
+                }
+                activeSockets.add(client)
                 launch(Dispatchers.IO) {
-                    handleClient(client, identity)
+                    try {
+                        handleClient(client, identity)
+                    } finally {
+                        activeSockets.remove(client)
+                        clientSlots.release()
+                    }
                 }
             }
         }
@@ -93,14 +113,18 @@ class TcpSyncServer(
     }
 
     private suspend fun handleClient(client: Socket, identity: LocalSyncIdentity) {
-        client.soTimeout = 30_000
-        val link = TcpSyncLink(client)
+        // Strict pre-auth cap and short timeout to block unauthenticated LAN OOM/slowloris DoS.
+        client.soTimeout = HANDSHAKE_TIMEOUT_MS
+        val link = TcpSyncLink(client, initialMaxFrameBytes = TcpSyncLink.MAX_HANDSHAKE_FRAME_BYTES)
         try {
             val channel = SyncHandshake.respond(
                 link = link,
                 localIdentity = identity,
                 peerAuthorizer = { pub -> peerStore.isActivePublicKey(pub) },
             )
+            // Peer is mutually authenticated; raise frame cap and timeout for sync session.
+            link.maxFrameBytes = TcpSyncLink.MAX_FRAME_BYTES
+            client.soTimeout = SESSION_TIMEOUT_MS
             try {
                 val report = engine.syncSession(
                     channel = channel,
@@ -126,9 +150,19 @@ class TcpSyncServer(
     fun stop() {
         running.set(false)
         runCatching { serverSocket?.close() }
+        synchronized(activeSockets) {
+            activeSockets.toList().forEach { runCatching { it.close() } }
+            activeSockets.clear()
+        }
         acceptJob?.cancel()
         serverSocket = null
         acceptJob = null
+    }
+
+    companion object {
+        private const val MAX_CONCURRENT_CLIENTS = 8
+        private const val HANDSHAKE_TIMEOUT_MS = 5_000
+        private const val SESSION_TIMEOUT_MS = 30_000
     }
 }
 

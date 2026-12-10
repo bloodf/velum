@@ -129,6 +129,7 @@ object PairingWords {
         "quail", "quiver", "rabbit", "radish", "rain", "raven", "redwood", "reef",
         "ribbon", "ridge", "river", "robin", "rocket", "rowan", "ruby", "saffron",
         "sage", "salmon", "sandal", "sapphire", "saturn", "scarf", "schooner", "sequoia",
+        "shadow", "shell", "silver", "slate", "spruce", "starling", "summit", "willow",
     )
 
     private val INDEX = WORDS.withIndex().associate { (i, w) -> w to i }

@@ -284,6 +284,7 @@ class GoogleDriveExporter(
     ): DriveUploadResult {
         require(totalBytes > 0) { "totalBytes must be > 0" }
         val sessionUri = existingSessionUri ?: initiateResumableSession(accessToken, filename, mimeType, totalBytes, folderId)
+        validateDriveSessionUri(sessionUri)
         var offset = if (existingSessionUri != null) queryResumeOffset(accessToken, sessionUri, totalBytes) else 0L
 
         while (offset < totalBytes) {
@@ -351,6 +352,16 @@ class GoogleDriveExporter(
         return 0L
     }
 
+    private fun validateDriveSessionUri(uri: String) {
+        val trimmed = uri.trim()
+        require(trimmed.startsWith("https://www.googleapis.com/upload/drive/")) {
+            "Google Drive resumable sessionUri must target https://www.googleapis.com/upload/drive/"
+        }
+        require(trimmed.none { it == '@' || it == '#' || it.isWhitespace() || it.code < 0x20 }) {
+            "Google Drive resumable sessionUri contains forbidden characters"
+        }
+    }
+
     private fun parseRangeNextOffset(rangeHeader: String?): Long? {
         if (rangeHeader.isNullOrBlank()) return null
         val dash = rangeHeader.indexOf('-')
@@ -403,18 +414,22 @@ class GmailDraftClient(
         markdownBody: String,
         attachments: List<EmailAttachment> = emptyList(),
     ): GmailDraftResult {
-        val html = markdownToEmailHtml(subject, markdownBody)
+        val safeTo = sanitizeMimeHeaderValue(to)
+        val safeSubject = sanitizeMimeHeaderValue(subject)
+        val html = markdownToEmailHtml(safeSubject, markdownBody)
         val mime = if (attachments.isEmpty()) {
-            "To: $to\r\nSubject: $subject\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n$html"
+            "To: $safeTo\r\nSubject: $safeSubject\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n$html"
         } else {
             val boundary = "velum_gmail_boundary"
             buildString {
-                append("To: $to\r\nSubject: $subject\r\nMIME-Version: 1.0\r\n")
+                append("To: $safeTo\r\nSubject: $safeSubject\r\nMIME-Version: 1.0\r\n")
                 append("Content-Type: multipart/mixed; boundary=\"$boundary\"\r\n\r\n")
                 append("--$boundary\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n$html\r\n")
                 for (att in attachments) {
-                    append("--$boundary\r\nContent-Type: ${att.mimeType}; name=\"${att.filename}\"\r\n")
-                    append("Content-Disposition: attachment; filename=\"${att.filename}\"\r\n")
+                    val safeMimeType = sanitizeMimeHeaderValue(att.mimeType)
+                    val safeFilename = sanitizeMimeFilename(att.filename)
+                    append("--$boundary\r\nContent-Type: $safeMimeType; name=\"$safeFilename\"\r\n")
+                    append("Content-Disposition: attachment; filename=\"$safeFilename\"\r\n")
                     append("Content-Transfer-Encoding: base64\r\n\r\n")
                     append(Base64.encode(att.bytes)).append("\r\n")
                 }
@@ -436,6 +451,12 @@ class GmailDraftClient(
             ?: error("Gmail draft response missing id")
         return GmailDraftResult(draftId = draftId)
     }
+
+    private fun sanitizeMimeHeaderValue(s: String): String =
+        s.replace("\r", " ").replace("\n", " ").trim()
+
+    private fun sanitizeMimeFilename(s: String): String =
+        sanitizeMimeHeaderValue(s).replace("\"", "_").replace("\\", "_").ifBlank { "attachment" }
 
     private fun escapeHtml(s: String): String =
         s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

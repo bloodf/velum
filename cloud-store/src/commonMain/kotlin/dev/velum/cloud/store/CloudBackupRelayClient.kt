@@ -43,20 +43,22 @@ class CloudBackupRelayClient(
         passphrase: String,
         plaintext: ByteArray,
     ): String {
+        val safeBackupId = requireSafePathSegment(backupId, "backupId")
         val token = account.currentSession()?.accessToken ?: error("Cloud sign-in required")
         val ciphertext = SealedBundle.seal(passphrase, plaintext, iterations = kdfIterations)
-        val resp = http.put("${config.baseUrl}/v1/backup/$backupId") {
+        val resp = http.put("${config.baseUrl}/v1/backup/$safeBackupId") {
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.OctetStream)
             setBody(ciphertext)
         }
         check(resp.status.isSuccess()) { "Encrypted backup upload failed (HTTP ${resp.status.value})" }
-        return json.parseToJsonElement(resp.bodyAsText()).jsonObject["etag"]?.jsonPrimitive?.content ?: backupId
+        return json.parseToJsonElement(resp.bodyAsText()).jsonObject["etag"]?.jsonPrimitive?.content ?: safeBackupId
     }
 
     override suspend fun downloadEncryptedBackup(backupId: String, passphrase: String): ByteArray {
+        val safeBackupId = requireSafePathSegment(backupId, "backupId")
         val token = account.currentSession()?.accessToken ?: error("Cloud sign-in required")
-        val resp = http.get("${config.baseUrl}/v1/backup/$backupId") {
+        val resp = http.get("${config.baseUrl}/v1/backup/$safeBackupId") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         check(resp.status.isSuccess()) { "Encrypted backup download failed (HTTP ${resp.status.value})" }
@@ -81,8 +83,9 @@ class CloudBackupRelayClient(
             }
 
             override suspend fun receiveFrame(): ByteArray? {
-                val resp = http.get("${config.baseUrl}/v1/relay/poll?session_token=$sessionToken") {
+                val resp = http.get("${config.baseUrl}/v1/relay/poll") {
                     header(HttpHeaders.Authorization, "Bearer $token")
+                    header("X-Velum-Relay-Token", sessionToken)
                 }
                 if (resp.status.value == 204) return null
                 check(resp.status.isSuccess()) { "Cloud relay poll failed (HTTP ${resp.status.value})" }
@@ -92,6 +95,18 @@ class CloudBackupRelayClient(
             }
 
             override suspend fun close() {}
+        }
+    }
+
+    private companion object {
+        private val SAFE_SEGMENT = Regex("^[a-zA-Z0-9._-]{1,64}$")
+
+        fun requireSafePathSegment(value: String, name: String): String {
+            val trimmed = value.trim()
+            require(SAFE_SEGMENT.matches(trimmed) && trimmed != "." && trimmed != ".." && !trimmed.contains("..")) {
+                "Invalid $name path segment"
+            }
+            return trimmed
         }
     }
 }

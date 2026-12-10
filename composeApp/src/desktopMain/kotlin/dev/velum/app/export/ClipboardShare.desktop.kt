@@ -6,7 +6,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-actual fun copyToClipboard(text: String): Boolean {
+actual fun copyToClipboard(text: String, sensitive: Boolean): Boolean {
     return try {
         val clipboard = Toolkit.getDefaultToolkit().systemClipboard
         clipboard.setContents(StringSelection(text), null)

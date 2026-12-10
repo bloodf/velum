@@ -51,6 +51,39 @@ data class OAuthPkceChallenge(
 ) {
     val codeChallengeMethod: String = "S256"
 
+    /** Constant-time state comparison to mitigate OAuth login-CSRF. */
+    fun verifyCallbackState(returnedState: String?): Boolean {
+        if (returnedState.isNullOrEmpty()) return false
+        val a = state.encodeToByteArray()
+        val b = returnedState.encodeToByteArray()
+        if (a.size != b.size) return false
+        var diff = 0
+        for (i in a.indices) diff = diff or (a[i].toInt() xor b[i].toInt())
+        return diff == 0
+    }
+
+    /**
+     * Validates an OAuth redirect callback URI against [expectedRedirectUri] and [state],
+     * returning the authorization `code` only if both match and no `error` parameter is present.
+     */
+    fun parseAndVerifyCallbackCode(callbackUri: String, expectedRedirectUri: String): String? {
+        val trimmed = callbackUri.trim()
+        val expected = expectedRedirectUri.trim()
+        if (expected.isEmpty() || !trimmed.startsWith(expected)) return null
+        val query = trimmed.substringAfter('?', "").substringBefore('#')
+        if (query.isEmpty()) return null
+        val params = query.split('&').mapNotNull { pair ->
+            val eq = pair.indexOf('=')
+            if (eq <= 0) null else pair.substring(0, eq) to urlDecode(pair.substring(eq + 1))
+        }.toMap()
+        if (!params["error"].isNullOrBlank()) return null
+        if (!verifyCallbackState(params["state"])) return null
+        return params["code"]?.takeIf { it.isNotBlank() }
+    }
+
+    override fun toString(): String =
+        "OAuthPkceChallenge(codeChallenge=$codeChallenge, codeChallengeMethod=$codeChallengeMethod, codeVerifier=<redacted>, state=<redacted>)"
+
     companion object {
         @OptIn(ExperimentalEncodingApi::class)
         fun generate(randomBytes: (Int) -> ByteArray = ::secureRandomBytes): OAuthPkceChallenge {
@@ -63,6 +96,35 @@ data class OAuthPkceChallenge(
         @OptIn(ExperimentalEncodingApi::class)
         internal fun base64UrlNoPad(bytes: ByteArray): String =
             Base64.UrlSafe.encode(bytes).trimEnd('=')
+
+        private fun urlDecode(s: String): String {
+            val out = ArrayList<Byte>(s.length)
+            var i = 0
+            while (i < s.length) {
+                when {
+                    s[i] == '+' -> {
+                        out.add(' '.code.toByte())
+                        i++
+                    }
+                    s[i] == '%' && i + 2 < s.length -> {
+                        val hi = s[i + 1].digitToIntOrNull(16)
+                        val lo = s[i + 2].digitToIntOrNull(16)
+                        if (hi != null && lo != null) {
+                            out.add(((hi shl 4) or lo).toByte())
+                            i += 3
+                            continue
+                        }
+                        for (b in s[i].toString().encodeToByteArray()) out.add(b)
+                        i++
+                    }
+                    else -> {
+                        for (b in s[i].toString().encodeToByteArray()) out.add(b)
+                        i++
+                    }
+                }
+            }
+            return out.toByteArray().decodeToString()
+        }
     }
 }
 

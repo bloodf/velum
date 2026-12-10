@@ -1,5 +1,6 @@
 package dev.velum.app.ui.sync
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.velum.app.di.AppContainer
 import dev.velum.app.export.copyToClipboard
@@ -37,9 +41,12 @@ import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.components.SectionLabel
 import dev.velum.app.ui.components.VelumCard
+import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.theme.VelumBg
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
+import dev.velum.app.ui.theme.VelumPositive
 import dev.velum.app.ui.theme.velumType
 import kotlinx.coroutines.launch
 
@@ -98,24 +105,32 @@ fun P2pSyncSettingsScreen(
                     "Connecting to ${st.peerName}...",
                     style = MaterialTheme.typography.bodyMedium,
                     color = VelumInk,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 is P2pSyncStatus.Synced -> Text(
                     "Synced with ${st.peerName} (${st.appliedEntities} updated)",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = VelumPositive,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 is P2pSyncStatus.Error -> Text(
                     st.message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    color = VelumDestructive,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             feedback?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = VelumInkSecondary)
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VelumInkSecondary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
 
             SectionLabel("Pair a device")
-            VelumCard {
+            VelumCard(modifier = Modifier.animateContentSize(Motion.contentSizeSpec())) {
                 BlackButton(
                     text = "Generate pairing code & QR",
                     onClick = { scope.launch { container.p2pSync.generatePairingTicket() } },
@@ -135,7 +150,7 @@ fun P2pSyncSettingsScreen(
                     OutlineButton(
                         text = "Copy pairing URI",
                         onClick = {
-                            copyToClipboard(uri)
+                            copyToClipboard(uri, sensitive = true)
                             feedback = "Pairing URI copied to clipboard"
                         },
                     )

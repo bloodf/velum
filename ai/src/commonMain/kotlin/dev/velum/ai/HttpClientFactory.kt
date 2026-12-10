@@ -13,6 +13,9 @@ expect fun createPlatformHttpClient(config: HttpClientConfig<*>.() -> Unit = {})
 
 fun createAiHttpClient(): HttpClient = createPlatformHttpClient {
     expectSuccess = false
+    // Prevent cross-host redirects from forwarding custom credential headers (e.g. Anthropic x-api-key)
+    // or bypassing AiBaseUrl host validation.
+    followRedirects = false
     install(ContentNegotiation) { json(OpenAiCompatibleClient.defaultJson) }
     install(HttpTimeout) {
         // Long map-reduce / windowed ASR chat+transcription calls.

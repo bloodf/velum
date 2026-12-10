@@ -2,9 +2,10 @@ package dev.velum.ble.client
 
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
 
 actual fun createTempSessionFile(): TempSessionFile? =
-    FileTempSessionFile(File.createTempFile("velum-ble-session-", ".bin"))
+    FileTempSessionFile(Files.createTempFile("velum-ble-session-", ".bin").toFile())
 
 class FileTempSessionFile(
     private val file: File,

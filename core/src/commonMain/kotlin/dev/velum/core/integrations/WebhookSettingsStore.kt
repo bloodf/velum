@@ -2,6 +2,7 @@ package dev.velum.core.integrations
 
 import dev.velum.core.security.SecureKeys
 import dev.velum.core.security.SecureStore
+import dev.velum.core.settings.AiBaseUrl
 
 /**
  * User-configured outbound webhook URL + optional HMAC secret.
@@ -45,38 +46,19 @@ class WebhookSettingsStore(
  * Same host rules as AI base URLs: HTTPS required except loopback; block metadata hosts.
  */
 object WebhookUrl {
-    private val metadataHosts = setOf(
-        "169.254.169.254",
-        "metadata.google.internal",
-    )
-
     fun normalizeAndValidate(url: String): String {
-        val normalized = url.trim()
-        require(normalized.isNotEmpty()) { "Webhook URL must not be blank" }
-
-        val schemeSep = normalized.indexOf("://")
-        require(schemeSep > 0) { "Webhook URL must include a scheme (https://…)" }
-        val scheme = normalized.substring(0, schemeSep).lowercase()
-        val rest = normalized.substring(schemeSep + 3)
-        val hostPort = rest.substringBefore('/').substringBefore('?')
-        val host = hostPort.substringBefore(':').lowercase().trim('[', ']')
-
-        require(host.isNotEmpty()) { "Webhook URL host must not be blank" }
-        require(host !in metadataHosts) {
-            "Webhook URL host '$host' is blocked (cloud metadata)"
+        val parsed = AiBaseUrl.parseStrict(url, label = "Webhook URL", trimTrailingSlash = false)
+        val loopback = parsed.host == "localhost" || parsed.host == "127.0.0.1" || parsed.host == "::1"
+        require(loopback || !AiBaseUrl.isPrivateNetworkIp(parsed.host)) {
+            "Webhook URL host '${parsed.host}' is blocked (private network range)"
         }
-        require(!host.startsWith("169.254.")) {
-            "Webhook URL host '$host' is blocked (link-local / metadata range)"
-        }
-
-        val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
-        when (scheme) {
+        when (parsed.scheme) {
             "https" -> Unit
             "http" -> require(loopback) {
-                "HTTP webhook URLs are only allowed for localhost (got host=$host)"
+                "HTTP webhook URLs are only allowed for localhost (got host=${parsed.host})"
             }
-            else -> error("Webhook URL scheme must be https (or http for localhost), got '$scheme'")
+            else -> error("Webhook URL scheme must be https (or http for localhost), got '${parsed.scheme}'")
         }
-        return normalized
+        return parsed.normalized
     }
 }
