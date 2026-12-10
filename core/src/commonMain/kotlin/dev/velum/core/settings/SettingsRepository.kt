@@ -5,6 +5,9 @@ import dev.velum.core.model.AiProviderSettings
 import dev.velum.core.model.ComputeMode
 import dev.velum.core.security.SecureKeys
 import dev.velum.core.security.SecureStore
+import dev.velum.core.skills.AiSkill
+import dev.velum.core.skills.AiSkillScope
+import dev.velum.core.skills.BuiltinAiSkills
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,6 +41,8 @@ data class AppPreferences(
     val autoSyncWatchedFolders: Boolean = true,
     /** Delete local audio after a successful transcription/summary job. */
     val deleteAudioAfterProcessing: Boolean = false,
+    /** User-chosen default summary template id (blank = automatic builtin default). */
+    val defaultTemplateId: String = "",
 )
 
 enum class SettingsLoadState { NotLoaded, Loading, Ready, Unavailable }
@@ -51,6 +56,11 @@ class SettingsRepository(
 
     private val _preferences = MutableStateFlow(AppPreferences())
     val preferences: StateFlow<AppPreferences> = _preferences.asStateFlow()
+
+    private val _aiSkills = MutableStateFlow<List<AiSkill>>(BuiltinAiSkills.defaults())
+    val aiSkills: StateFlow<List<AiSkill>> = _aiSkills.asStateFlow()
+
+    private val skillMutex = Mutex()
 
     private val profileMutex = Mutex()
     private val loadMutex = Mutex()
@@ -98,9 +108,8 @@ class SettingsRepository(
         val chat = bindingModel(taskBindings, AiApiTask.Summary)
             ?: store.getString(KEY_CHAT_MODEL)
         val embedding = store.getString(KEY_EMBEDDING_MODEL)
-        val hasKey = store.contains(SecureKeys.apiKey(activeProfile.id)) ||
-            (activeProfile.id == ApiModelResolver.DEFAULT_PROFILE_ID &&
-                store.contains(SecureKeys.AI_API_KEY))
+        val configuredIds = computeConfiguredProfileIds(profiles)
+        val hasKey = activeProfile.id in configuredIds
 
         val loadedSettings = AiProviderSettings(
             baseUrl = activeProfile.baseUrl,
@@ -113,6 +122,7 @@ class SettingsRepository(
             profiles = profiles,
             taskBindings = taskBindings,
             activeProfileId = activeProfile.id,
+            configuredProfileIds = configuredIds,
             cachedModelsByProfile = cachedByProfile,
             transcriptionMode = readMode(KEY_TRANSCRIPTION_MODE, ComputeMode.Local),
             diarizationMode = readMode(KEY_DIARIZATION_MODE, ComputeMode.Local),
@@ -144,10 +154,13 @@ class SettingsRepository(
                 store.getString(KEY_AUTO_SYNC_WATCHED)?.toBooleanStrictOrNull() ?: true,
             deleteAudioAfterProcessing =
                 store.getString(KEY_DELETE_AUDIO_AFTER)?.toBooleanStrictOrNull() ?: false,
+            defaultTemplateId = store.getString(KEY_DEFAULT_TEMPLATE_ID).orEmpty(),
         )
+        val loadedSkills = loadAiSkills()
         // Publish only a completely read snapshot; failed refreshes retain known settings.
         _settings.value = loadedSettings
         _preferences.value = loadedPreferences
+        _aiSkills.value = loadedSkills
     }
 
     suspend fun setBaseUrl(url: String) {
@@ -258,17 +271,17 @@ class SettingsRepository(
         }
         store.putString(KEY_ACTIVE_PROFILE, activeId)
         val active = current.first { it.id == activeId }
+        val configuredIds = computeConfiguredProfileIds(current)
         _settings.update {
             it.copy(
                 profiles = current,
                 taskBindings = bindings,
                 activeProfileId = activeId,
+                configuredProfileIds = configuredIds,
                 baseUrl = active.baseUrl,
                 cachedModelsByProfile = it.cachedModelsByProfile - profileId,
                 cachedModels = it.cachedModelsByProfile[activeId].orEmpty(),
-                hasApiKey = store.contains(SecureKeys.apiKey(activeId)) ||
-                    (activeId == ApiModelResolver.DEFAULT_PROFILE_ID &&
-                        store.contains(SecureKeys.AI_API_KEY)),
+                hasApiKey = activeId in configuredIds,
             )
         }
     }
@@ -277,12 +290,12 @@ class SettingsRepository(
         val profile = _settings.value.profiles.firstOrNull { it.id == profileId } ?: return
         store.putString(KEY_ACTIVE_PROFILE, profileId)
         val cached = _settings.value.cachedModelsByProfile[profileId].orEmpty()
-        val hasKey = store.contains(SecureKeys.apiKey(profileId)) ||
-            (profileId == ApiModelResolver.DEFAULT_PROFILE_ID &&
-                store.contains(SecureKeys.AI_API_KEY))
+        val configuredIds = computeConfiguredProfileIds(_settings.value.profiles)
+        val hasKey = profileId in configuredIds
         _settings.update {
             it.copy(
                 activeProfileId = profileId,
+                configuredProfileIds = configuredIds,
                 baseUrl = profile.baseUrl,
                 cachedModels = cached,
                 hasApiKey = hasKey,
@@ -519,6 +532,56 @@ class SettingsRepository(
         _preferences.update { it.copy(deleteAudioAfterProcessing = enabled) }
     }
 
+    suspend fun setDefaultTemplateId(templateId: String) {
+        val value = templateId.trim()
+        writeOptional(KEY_DEFAULT_TEMPLATE_ID, value)
+        _preferences.update { it.copy(defaultTemplateId = value) }
+    }
+
+    suspend fun upsertSkill(skill: AiSkill) = skillMutex.withLock {
+        val normalized = skill.copy(
+            id = skill.id.trim().ifBlank { "skill-custom-${_aiSkills.value.size + 1}" },
+            name = skill.name.trim(),
+            description = skill.description.trim(),
+            instructions = skill.instructions.trim(),
+        )
+        require(normalized.name.isNotBlank()) { "Skill name must not be blank" }
+        require(normalized.instructions.isNotBlank()) { "Skill instructions must not be blank" }
+        val current = _aiSkills.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == normalized.id }
+        if (idx >= 0) current[idx] = normalized else current.add(0, normalized)
+        persistAiSkills(current)
+        _aiSkills.value = current
+    }
+
+    suspend fun toggleSkill(id: String, enabled: Boolean) = skillMutex.withLock {
+        val current = _aiSkills.value.map { skill ->
+            if (skill.id == id) skill.copy(enabled = enabled) else skill
+        }
+        persistAiSkills(current)
+        _aiSkills.value = current
+    }
+
+    suspend fun deleteSkill(id: String) = skillMutex.withLock {
+        val target = _aiSkills.value.firstOrNull { it.id == id } ?: return@withLock
+        val updated = if (target.builtin) {
+            val defaultSkill = BuiltinAiSkills.defaults().firstOrNull { it.id == id }
+            _aiSkills.value.map { if (it.id == id) (defaultSkill ?: it.copy(enabled = false)) else it }
+        } else {
+            _aiSkills.value.filterNot { it.id == id }
+        }
+        persistAiSkills(updated)
+        _aiSkills.value = updated
+    }
+
+    suspend fun resetAiSkills() = skillMutex.withLock {
+        store.remove(KEY_AI_SKILLS)
+        _aiSkills.value = BuiltinAiSkills.defaults()
+    }
+
+    fun activeSkillsFor(scope: AiSkillScope): List<AiSkill> =
+        _aiSkills.value.filter { it.enabled && it.appliesTo(scope) }
+
     /**
      * Removes every stored API key (legacy + per-profile). Preferences and endpoint
      * URLs stay; call from privacy wipe together with device/webhook secret clears.
@@ -528,7 +591,7 @@ class SettingsRepository(
         // By prefix, not by the loaded profile list: that also covers profiles that never loaded (a locked
         // keystore keeps settings from loading) or are no longer listed, and removal needs no key.
         store.removeWithPrefix(SecureKeys.API_KEY_PREFIX)
-        _settings.update { it.copy(hasApiKey = false) }
+        _settings.update { it.copy(hasApiKey = false, configuredProfileIds = emptySet()) }
     }
 
     private suspend fun loadOrMigrateProfiles(): List<ApiEndpointProfile> {
@@ -648,10 +711,45 @@ class SettingsRepository(
 
     private suspend fun refreshHasApiKeyFlags() {
         val activeId = defaultOrActiveProfileId()
-        val hasKey = store.contains(SecureKeys.apiKey(activeId)) ||
-            (activeId == ApiModelResolver.DEFAULT_PROFILE_ID &&
-                store.contains(SecureKeys.AI_API_KEY))
-        _settings.update { it.copy(hasApiKey = hasKey) }
+        val configuredIds = computeConfiguredProfileIds(_settings.value.profiles)
+        _settings.update {
+            it.copy(
+                hasApiKey = activeId in configuredIds,
+                configuredProfileIds = configuredIds,
+            )
+        }
+    }
+
+    private suspend fun computeConfiguredProfileIds(profiles: List<ApiEndpointProfile>): Set<String> {
+        val ids = mutableSetOf<String>()
+        val hasLegacyDefault = store.contains(SecureKeys.AI_API_KEY)
+        for (profile in profiles) {
+            if (store.contains(SecureKeys.apiKey(profile.id)) ||
+                (profile.id == ApiModelResolver.DEFAULT_PROFILE_ID && hasLegacyDefault)
+            ) {
+                ids += profile.id
+            }
+        }
+        return ids
+    }
+
+    private suspend fun loadAiSkills(): List<AiSkill> {
+        val raw = store.getString(KEY_AI_SKILLS)
+        if (!raw.isNullOrBlank()) {
+            val decoded = runCatching {
+                json.decodeFromString<List<AiSkill>>(raw)
+            }.getOrDefault(emptyList())
+            if (decoded.isNotEmpty()) {
+                val existingIds = decoded.mapTo(mutableSetOf()) { it.id }
+                val missingBuiltins = BuiltinAiSkills.defaults().filter { it.id !in existingIds }
+                return decoded + missingBuiltins
+            }
+        }
+        return BuiltinAiSkills.defaults()
+    }
+
+    private suspend fun persistAiSkills(skills: List<AiSkill>) {
+        store.putString(KEY_AI_SKILLS, json.encodeToString(skills))
     }
 
     private fun cachedModelsKey(profileId: String): String = "$KEY_CACHED_MODELS_PREFIX$profileId"
@@ -700,6 +798,8 @@ class SettingsRepository(
         private const val KEY_PREFER_WIFI = "prefs.prefer_wifi_fast_path"
         private const val KEY_AUTO_SYNC_WATCHED = "prefs.auto_sync_watched_folders"
         private const val KEY_DELETE_AUDIO_AFTER = "prefs.delete_audio_after_processing"
+        private const val KEY_DEFAULT_TEMPLATE_ID = "prefs.default_template_id"
+        private const val KEY_AI_SKILLS = "ai.skills_json"
         private val THEME_MODES = setOf("system", "light", "dark")
         private val APP_LANGUAGES = setOf("system", "en", "pt-BR")
     }

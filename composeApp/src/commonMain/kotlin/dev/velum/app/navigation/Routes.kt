@@ -11,6 +11,7 @@ object Routes {
     const val API = "api"
     const val MEMORY = "memory"
     const val TEMPLATES = "templates"
+    const val SKILLS = "skills"
     const val TEMPLATE_DETAIL = "template/{id}"
     fun template(id: String) = "template/$id"
     const val AUTOFLOW = "autoflow"

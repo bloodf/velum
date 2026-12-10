@@ -22,9 +22,25 @@ import dev.velum.ai.pipeline.RecordingJobScheduler
 import dev.velum.ai.pipeline.RecordingProcessor
 import dev.velum.ai.pipeline.ThermalPolicy
 import dev.velum.ai.pipeline.createCoroutineRecordingJobScheduler
+import dev.velum.ai.integrations.DriveUploadResult
+import dev.velum.ai.integrations.EnrichedCalendarEvent
+import dev.velum.ai.integrations.ExportedGoogleDoc
+import dev.velum.ai.integrations.GmailDraftClient
+import dev.velum.ai.integrations.GmailDraftResult
+import dev.velum.ai.integrations.GoogleCalendarClient
+import dev.velum.ai.integrations.GoogleDocsExporter
+import dev.velum.ai.integrations.GoogleDriveExporter
 import dev.velum.ai.integrations.NotionExporter
+import dev.velum.ai.integrations.OAuthTokenClient
+import dev.velum.ai.integrations.OneDriveExporter
+import dev.velum.ai.integrations.OneNoteExporter
+import dev.velum.ai.integrations.OutlookCalendarClient
 import dev.velum.ai.integrations.SlackPoster
 import dev.velum.ai.integrations.WebhookDispatcher
+import dev.velum.app.platform.WorkspaceOAuthLauncher
+import dev.velum.core.integrations.MultiProviderOAuthStore
+import dev.velum.core.integrations.OAuthProvider
+import dev.velum.core.integrations.OAuthTokenBundle
 import dev.velum.app.devicewalk.DeviceWalkDiarizer
 import dev.velum.app.devicewalk.DeviceWalkLlm
 import dev.velum.app.devicewalk.DeviceWalkMode
@@ -205,6 +221,15 @@ class AppContainer(
         wifiTransferFactory = createWifiFastTransferFactory(),
     )
     val integrationAuth = IntegrationAuthStore(secureStore, integrationConfig)
+    val multiProviderOAuth = MultiProviderOAuthStore(secureStore)
+    val oauthTokenClient = OAuthTokenClient(destinationHttp)
+    val googleCalendarClient = GoogleCalendarClient(destinationHttp)
+    val gmailDraftClient = GmailDraftClient(destinationHttp)
+    val googleDocsExporter = GoogleDocsExporter(destinationHttp)
+    val googleDriveExporter = GoogleDriveExporter(destinationHttp)
+    val outlookCalendarClient = OutlookCalendarClient(destinationHttp)
+    val oneDriveExporter = OneDriveExporter(destinationHttp)
+    val oneNoteExporter = OneNoteExporter(destinationHttp)
     val webhookSettings = WebhookSettingsStore(secureStore)
     val slackSettings = SlackSettingsStore(secureStore)
     val notionSettings = NotionSettingsStore(secureStore)
@@ -231,6 +256,141 @@ class AppContainer(
         appScope.async {
             if (toNotion) notionExporter.export(recordingId, destinationLabels()) else slackPoster.post(recordingId, destinationLabels())
         }
+
+    suspend fun connectWorkspace(provider: OAuthProvider): Result<OAuthTokenBundle> {
+        val clientId = multiProviderOAuth.effectiveClientId(provider, integrationConfig)
+            ?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(
+                IllegalStateException("Configure your ${provider.id.replaceFirstChar { it.uppercase() }} OAuth Client ID first."),
+            )
+        return WorkspaceOAuthLauncher.authorize(
+            provider = provider,
+            clientId = clientId,
+            tenant = integrationConfig.microsoftTenant,
+            tokenClient = oauthTokenClient,
+            store = multiProviderOAuth,
+        )
+    }
+
+    suspend fun disconnectWorkspace(provider: OAuthProvider) {
+        multiProviderOAuth.clearTokens(provider)
+    }
+
+    private suspend fun validWorkspaceToken(provider: OAuthProvider): String {
+        val clientId = multiProviderOAuth.effectiveClientId(provider, integrationConfig)
+            ?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("${provider.id} OAuth Client ID not configured")
+        return oauthTokenClient.validAccessToken(
+            provider = provider,
+            clientId = clientId,
+            store = multiProviderOAuth,
+            nowEpochSeconds = epochSecondsNow(),
+            tenant = integrationConfig.microsoftTenant,
+        )
+    }
+
+    /** Creates a Gmail draft (never auto-sends) from a recording's summary/transcript. */
+    suspend fun createGmailDraft(recordingId: String, to: String): Result<GmailDraftResult> = runCatching {
+        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+        val token = validWorkspaceToken(OAuthProvider.Google)
+        val body = rec.summary_markdown?.takeIf { it.isNotBlank() }
+            ?: rec.transcript?.takeIf { it.isNotBlank() }
+            ?: "Notes from ${rec.title}"
+        gmailDraftClient.createDraft(
+            accessToken = token,
+            to = to,
+            subject = rec.title,
+            markdownBody = body,
+        )
+    }
+
+    /** Exports a recording's notes to Google Docs. */
+    suspend fun exportToGoogleDocs(recordingId: String): Result<ExportedGoogleDoc> = runCatching {
+        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+        val token = validWorkspaceToken(OAuthProvider.Google)
+        val md = buildString {
+            rec.summary_markdown?.takeIf { it.isNotBlank() }?.let { append(it).append("\n\n") }
+            rec.transcript?.takeIf { it.isNotBlank() }?.let { append("## Transcript\n\n").append(it) }
+        }.ifBlank { rec.title }
+        googleDocsExporter.exportNote(
+            accessToken = token,
+            title = rec.title,
+            markdown = md,
+        )
+    }
+
+    /** Uploads a recording's Markdown note to Google Drive. */
+    suspend fun uploadToGoogleDrive(recordingId: String): Result<DriveUploadResult> = runCatching {
+        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+        val token = validWorkspaceToken(OAuthProvider.Google)
+        val safeName = rec.title.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "velum-note" } + ".md"
+        val md = buildString {
+            append("# ").append(rec.title).append("\n\n")
+            rec.summary_markdown?.takeIf { it.isNotBlank() }?.let { append(it).append("\n\n") }
+            rec.transcript?.takeIf { it.isNotBlank() }?.let { append("## Transcript\n\n").append(it) }
+        }
+        googleDriveExporter.uploadSmallArtifact(
+            accessToken = token,
+            filename = safeName,
+            mimeType = "text/markdown",
+            bytes = md.encodeToByteArray(),
+        )
+    }
+
+    /** Enriches a recording's title from Google Calendar, Outlook Calendar, or Device Calendar. */
+    suspend fun enrichRecordingFromCalendar(recordingId: String): Result<EnrichedCalendarEvent?> = runCatching {
+        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+        val startSec = (rec.started_at - 900L).coerceAtLeast(0L)
+        val endSec = rec.started_at + rec.duration_seconds.coerceAtLeast(1800L) + 900L
+        val startIso = formatEpochSecondsIsoUtc(startSec)
+        val endIso = formatEpochSecondsIsoUtc(endSec)
+
+        val googleToken = runCatching { validWorkspaceToken(OAuthProvider.Google) }.getOrNull()
+        val fromGoogle = if (!googleToken.isNullOrBlank()) {
+            runCatching { googleCalendarClient.findMatchingEvent(googleToken, startIso, endIso) }.getOrNull()
+        } else {
+            null
+        }
+        val fromOutlook = if (fromGoogle == null) {
+            val msToken = runCatching { validWorkspaceToken(OAuthProvider.Microsoft) }.getOrNull()
+            if (!msToken.isNullOrBlank()) {
+                runCatching { outlookCalendarClient.findMatchingEvent(msToken, startIso, endIso) }.getOrNull()
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        val matched = fromGoogle ?: fromOutlook ?: googleCalendarClient.enrichOrFallback(
+            accessToken = null,
+            nowEpochMs = rec.started_at * 1000L,
+            startIsoUtc = startIso,
+            endIsoUtc = endIso,
+            localProvider = calendarProvider,
+        )
+        if (matched != null && matched.title.isNotBlank()) {
+            repository.updateRecordingTitle(recordingId, matched.title)
+        }
+        matched
+    }
+
+    /** Exports a recording's notes to the user's first OneNote section. */
+    suspend fun exportToOneNote(recordingId: String): Result<String> = runCatching {
+        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+        val token = validWorkspaceToken(OAuthProvider.Microsoft)
+        val sections = oneNoteExporter.listSections(token)
+        val firstSection = sections.firstOrNull() ?: error("No OneNote sections found")
+        val md = rec.summary_markdown?.takeIf { it.isNotBlank() }
+            ?: rec.transcript?.takeIf { it.isNotBlank() }
+            ?: rec.title
+        oneNoteExporter.createPage(token, firstSection.id, rec.title, md)
+    }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    private fun formatEpochSecondsIsoUtc(epochSec: Long): String {
+        val instant = kotlin.time.Instant.fromEpochSeconds(epochSec)
+        return instant.toString()
+    }
 
     /** Page headings for Slack / Notion in the app's language (AutoFlow runs with no screen to ask). */
     fun destinationLabels(): dev.velum.ai.integrations.DestinationLabels {
@@ -287,6 +447,7 @@ class AppContainer(
         wipeGate = wipeGate,
         pcmSpillRoot = modelStoreRoot,
         voiceProfiles = voiceProfileStore,
+        chatGptOAuthStore = chatGptOAuthStore,
     )
 
     val recordingJobs: RecordingJobScheduler = dev.velum.ai.pipeline.admittingRecordingJobScheduler(
@@ -300,11 +461,13 @@ class AppContainer(
         aiRouter = aiRouter,
         repository = repository,
         settings = settingsRepository,
+        chatGptOAuthStore = chatGptOAuthStore,
     )
     val askAcross = AskAcrossRecordings(
         aiRouter = aiRouter,
         repository = repository,
         settings = settingsRepository,
+        chatGptOAuthStore = chatGptOAuthStore,
     )
 
     val autoFlowRunner = AutoFlowRunner(
@@ -637,12 +800,18 @@ class AppContainer(
                         }
                     }
                     settingsRepository.clearAllApiKeys()
+                    settingsRepository.resetAiSkills()
                     true
                 }
                 step("webhook") { webhookSettings.clear(); true }
                 step("slack") { slackSettings.clear(); true }
                 step("notion") { notionSettings.clear(); true }
-                step("integrations") { integrationAuth.clearTokens(); true }
+                step("integrations") {
+                    integrationAuth.clearTokens()
+                    multiProviderOAuth.clearTokens(OAuthProvider.Google)
+                    multiProviderOAuth.clearTokens(OAuthProvider.Microsoft)
+                    true
+                }
                 // Last: every step above that deletes rows has run, and VACUUM rewrites the file without them.
                 step("database") { (compactDatabaseForTest ?: repository::compactAfterWipe)() }
                 when {

@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,17 +29,23 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,10 +70,15 @@ import dev.velum.core.data.UserContentIds
 import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.i18n.countText
 import dev.velum.app.platform.rememberJsonFileImporter
+import dev.velum.app.ui.brand.VelumBrandIcons
 import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.DisplayTitle
 import dev.velum.app.ui.components.EmptyState
+import dev.velum.app.ui.components.ModePill
+import dev.velum.app.ui.components.OutlineActionButton
+import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.SearchSheet
+import dev.velum.app.ui.components.SuggestionChip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,12 +87,16 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumBg
 import dev.velum.app.ui.theme.VelumBlack
+import dev.velum.app.ui.theme.VelumDestructive
 import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
+import dev.velum.app.ui.theme.VelumPositive
+import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.core.db.Template
 import dev.velum.core.templates.BuiltinTemplateCatalog
@@ -100,7 +117,7 @@ fun TemplatesScreen(
     onOpenTemplate: (String) -> Unit,
 ) = TemplatesScreen(container, onBack, onOpenTemplate, remember(container) { container.repository.discoverQueries() })
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun TemplatesScreen(
     container: AppContainer,
@@ -127,6 +144,10 @@ internal fun TemplatesScreen(
     var draftName by remember { mutableStateOf("") }
     var draftPrompt by remember { mutableStateOf("") }
     var draftDesc by remember { mutableStateOf("") }
+    var draftCategory by remember { mutableStateOf("mine") }
+    var draftSetAsDefault by remember { mutableStateOf(false) }
+    var draftProfileId by remember { mutableStateOf<String?>(null) }
+    val providerSettings by container.settingsRepository.settings.collectAsState()
     var importStatus by remember { mutableStateOf<String?>(null) }
     var fullImportRunning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -588,6 +609,8 @@ internal fun TemplatesScreen(
                             EmptyState(
                                 title = strings.templatesEmptyTitle,
                                 subtitle = strings.templatesEmptyHint,
+                                actionLabel = if (tab == 0) strings.createTemplate else null,
+                                onAction = if (tab == 0) ({ showTypeCreate = true }) else null,
                             )
                         }
                     }
@@ -632,64 +655,123 @@ internal fun TemplatesScreen(
     }
 
     if (showTypeCreate) {
+        val categoryChoices = listOf(
+            "mine" to "My templates",
+            "meeting" to "Meeting",
+            "interview" to "Interview",
+            "lecture" to "Lecture",
+            "engineering" to "Engineering",
+            "personal" to "Personal",
+        )
+        val promptStarters = listOf(
+            "Executive TL;DR" to "## Overview\nSummarize the key outcome in 3 bullets.",
+            "Action items" to "## Action Items\nList each task with Owner and Deadline.",
+            "Decisions & Risks" to "## Decisions & Risks\nDocument agreed decisions and open blockers.",
+            "Speaker notes" to "## Key Points by Speaker\nGroup highlights by speaker.",
+        )
         ModalBottomSheet(
             onDismissRequest = { showTypeCreate = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = VelumSurface,
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Text(strings.createTemplate, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Spacer(Modifier.height(12.dp))
-                BasicTextField(
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(strings.createTemplate, style = MaterialTheme.typography.titleLarge, color = VelumInk)
+                OutlinedTextField(
                     value = draftName,
                     onValueChange = { draftName = it },
-                    textStyle = TextStyle(color = VelumInk, fontSize = 16.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, VelumDivider, RoundedCornerShape(10.dp))
-                        .padding(12.dp),
-                    decorationBox = { inner ->
-                        if (draftName.isEmpty()) {
-                            Text(strings.templateName, color = VelumInkSecondary)
-                        }
-                        inner()
-                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(strings.templateName) },
+                    singleLine = true,
+                    shape = VelumShapes.Input,
                 )
-                Spacer(Modifier.height(8.dp))
-                BasicTextField(
+                OutlinedTextField(
                     value = draftDesc,
                     onValueChange = { draftDesc = it },
-                    textStyle = TextStyle(color = VelumInk, fontSize = 14.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .border(1.dp, VelumDivider, RoundedCornerShape(10.dp))
-                        .padding(12.dp),
-                    decorationBox = { inner ->
-                        if (draftDesc.isEmpty()) {
-                            Text(strings.categories, color = VelumInkSecondary)
-                        }
-                        inner()
-                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(strings.ux.templateDescription) },
+                    maxLines = 2,
+                    shape = VelumShapes.Input,
                 )
-                Spacer(Modifier.height(8.dp))
-                BasicTextField(
+                Text(strings.categories, style = MaterialTheme.typography.labelMedium, color = VelumInkSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    categoryChoices.forEach { (slug, label) ->
+                        ModePill(
+                            label = label,
+                            selected = draftCategory == slug,
+                            onClick = { draftCategory = slug },
+                        )
+                    }
+                }
+                OutlinedTextField(
                     value = draftPrompt,
                     onValueChange = { draftPrompt = it },
-                    textStyle = TextStyle(color = VelumInk, fontSize = 14.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .border(1.dp, VelumDivider, RoundedCornerShape(10.dp))
-                        .padding(12.dp),
-                    decorationBox = { inner ->
-                        if (draftPrompt.isEmpty()) {
-                            Text(strings.templatePrompt, color = VelumInkSecondary)
-                        }
-                        inner()
-                    },
+                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                    label = { Text(strings.templatePrompt) },
+                    shape = VelumShapes.Input,
                 )
-                Spacer(Modifier.height(12.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    promptStarters.forEach { (label, block) ->
+                        SuggestionChip("+ $label") {
+                            draftPrompt = if (draftPrompt.isBlank()) block else "$draftPrompt\n\n$block"
+                        }
+                    }
+                }
+                if (providerSettings.profiles.size > 1) {
+                    Text("Preferred AI provider (optional)", style = MaterialTheme.typography.labelMedium, color = VelumInkSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ModePill(
+                            label = "Default",
+                            selected = draftProfileId == null,
+                            onClick = { draftProfileId = null },
+                        )
+                        providerSettings.profiles.forEach { p ->
+                            ModePill(
+                                label = p.name,
+                                selected = draftProfileId == p.id,
+                                onClick = { draftProfileId = p.id },
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Set as default template", style = MaterialTheme.typography.titleSmall, color = VelumInk)
+                        Text(
+                            "Automatically use this template for new recordings",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VelumInkSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = draftSetAsDefault,
+                        onCheckedChange = { draftSetAsDefault = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = VelumOnBlack,
+                            checkedTrackColor = VelumBlack,
+                            uncheckedThumbColor = VelumInkSecondary,
+                            uncheckedTrackColor = VelumAccentSubtle,
+                        ),
+                    )
+                }
                 BlackButton(
                     strings.save,
                     {
@@ -698,13 +780,21 @@ internal fun TemplatesScreen(
                             container.repository.upsertTemplate(
                                 id = id,
                                 name = draftName.trim(),
-                                category = "mine",
+                                category = draftCategory,
                                 description = draftDesc.trim().ifBlank { draftName.trim() },
                                 systemPrompt = draftPrompt.trim(),
+                                builtin = false,
+                                preferredEndpointProfileId = draftProfileId,
                             )
+                            if (draftSetAsDefault) {
+                                container.settingsRepository.setDefaultTemplateId(id)
+                            }
                             draftName = ""
                             draftDesc = ""
                             draftPrompt = ""
+                            draftCategory = "mine"
+                            draftSetAsDefault = false
+                            draftProfileId = null
                             showTypeCreate = false
                             onOpenTemplate(id)
                         }
@@ -846,7 +936,7 @@ private fun TemplateGridCard(
             .clickable(onClick = onClick)
             .padding(14.dp),
     ) {
-        Icon(Icons.Outlined.AutoAwesome, null, tint = VelumInk, modifier = Modifier.size(20.dp))
+        Icon(VelumBrandIcons.VelumAi, null, tint = VelumInk, modifier = Modifier.size(20.dp))
         Spacer(Modifier.height(8.dp))
         Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
@@ -892,6 +982,10 @@ fun TemplateDetailScreen(
     val strings = LocalStrings.current
     val templateFlow = remember(container, templateId) { container.repository.observeTemplate(templateId) }
     val tpl = templateFlow.collectAsState(null).value
+    val prefs by container.settingsRepository.preferences.collectAsState()
+    val isDefault = tpl != null && prefs.defaultTemplateId == tpl.id
+    var confirmDelete by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val contributorCredit = tpl?.let { templateUiCredit(it) }
 
     Column(Modifier.fillMaxSize().background(VelumBg).verticalScroll(rememberScrollState())) {
@@ -981,7 +1075,6 @@ fun TemplateDetailScreen(
         var editing by remember(tpl?.id) { mutableStateOf(false) }
         var promptDraft by remember(tpl?.id) { mutableStateOf(tpl?.system_prompt.orEmpty()) }
         var nameDraft by remember(tpl?.id) { mutableStateOf(tpl?.name.orEmpty()) }
-        val scope = rememberCoroutineScope()
         if (editing && tpl != null) {
             BasicTextField(
                 value = nameDraft,
@@ -1038,7 +1131,53 @@ fun TemplateDetailScreen(
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
         }
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(24.dp))
+        if (tpl != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlineButton(
+                    text = if (isDefault) "Default template ✓" else "Set as default",
+                    onClick = {
+                        container.settingsViewModel.runStorageAction {
+                            container.settingsRepository.setDefaultTemplateId(if (isDefault) "" else tpl.id)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                OutlineButton(
+                    text = "Duplicate",
+                    onClick = {
+                        scope.launch {
+                            val copyId = UserContentIds.template()
+                            container.repository.upsertTemplate(
+                                id = copyId,
+                                name = "${tpl.name} (Copy)",
+                                category = "mine",
+                                description = tpl.description,
+                                systemPrompt = tpl.system_prompt,
+                                builtin = false,
+                                preferredModel = tpl.preferred_model,
+                                preferredEndpointProfileId = tpl.preferred_endpoint_profile_id,
+                            )
+                            onBack()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (tpl.builtin == 0L) {
+                Spacer(Modifier.height(10.dp))
+                OutlineActionButton(
+                    text = strings.delete,
+                    onClick = { confirmDelete = true },
+                    destructive = true,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
         Row(
             Modifier.fillMaxWidth().padding(20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1063,6 +1202,29 @@ fun TemplateDetailScreen(
             }
             BlackButton(strings.close, onBack, Modifier.weight(1f))
         }
+    }
+
+    if (confirmDelete && tpl != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete template?") },
+            text = { Text("Remove \"${tpl.name}\" from your custom templates?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        scope.launch {
+                            if (isDefault) container.settingsRepository.setDefaultTemplateId("")
+                            container.repository.deleteTemplate(tpl.id)
+                            onBack()
+                        }
+                    },
+                ) { Text(strings.delete, color = VelumDestructive) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(strings.cancel) }
+            },
+        )
     }
 }
 

@@ -87,6 +87,8 @@ data class AiProviderSettings(
     /** Task name → preferred profile + model. */
     val taskBindings: Map<String, TaskModelBinding> = emptyMap(),
     val activeProfileId: String? = null,
+    /** Profile ids that currently have a non-blank API key stored in [dev.velum.core.security.SecureStore]. */
+    val configuredProfileIds: Set<String> = emptySet(),
     /** Cached /models ids per profile (no secrets). */
     val cachedModelsByProfile: Map<String, List<AiModelInfo>> = emptyMap(),
     /** Per-task Local vs OpenAI-compatible API. */

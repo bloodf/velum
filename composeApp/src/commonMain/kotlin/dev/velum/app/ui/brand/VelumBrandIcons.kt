@@ -102,6 +102,38 @@ object VelumBrandIcons {
         }.build()
     }
 
+    /** Official Google "G" vector mark. */
+    val GoogleMark: ImageVector by lazy {
+        filledIcon(
+            name = "GoogleMark",
+            pathData = "M12.24,10.285V14.4h6.806c-0.275,1.765 -2.056,5.174 -6.806,5.174 -4.095,0 -7.439,-3.389 -7.439,-7.574s3.345,-7.574 7.439,-7.574c2.33,0 3.891,0.989 4.785,1.849l3.254,-3.138C18.189,1.186 15.479,0 12.24,0c-6.635,0 -12,5.365 -12,12s5.365,12 12,12c6.926,0 11.52,-4.869 11.52,-11.726 0,-0.788 -0.085,-1.39 -0.189,-1.989H12.24z",
+        )
+    }
+
+    /** Official Gmail envelope "M" mark. */
+    val GmailMark: ImageVector by lazy {
+        filledIcon(
+            name = "GmailMark",
+            pathData = "M20,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6C22,4.9 21.1,4 20,4zM20,18h-2V9.25L12,13 6,9.25V18H4V6h1.2L12,10.25 18.8,6H20V18z",
+        )
+    }
+
+    /** Clean calendar grid mark for Google Calendar & Device Calendar. */
+    val CalendarMark: ImageVector by lazy {
+        filledIcon(
+            name = "CalendarMark",
+            pathData = "M19,4h-1V2h-2v2H8V2H6v2H5C3.89,4 3,4.9 3,6v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V6C21,4.9 20.1,4 19,4zM19,20H5V10h14V20zM19,8H5V6h14V8zM7,12h4v4H7V12z",
+        )
+    }
+
+    /** Official Microsoft 4-pane window grid mark. */
+    val MicrosoftMark: ImageVector by lazy {
+        filledIcon(
+            name = "MicrosoftMark",
+            pathData = "M2,2h9.2v9.2H2V2zM12.8,2H22v9.2h-9.2V2zM2,12.8h9.2V22H2V12.8zM12.8,12.8H22V22h-9.2V12.8z",
+        )
+    }
+
     private fun filledIcon(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
             name = name,

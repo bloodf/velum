@@ -106,6 +106,7 @@ import dev.velum.app.ui.settings.VoiceProfilesScreen
 import dev.velum.app.ui.shell.FabOverlay
 import dev.velum.app.ui.shell.ShellTab
 import dev.velum.app.ui.shell.VelumBottomBar
+import dev.velum.app.ui.skills.SkillsScreen
 import dev.velum.app.ui.templates.TemplateDetailScreen
 import dev.velum.app.ui.templates.TemplatesScreen
 import dev.velum.app.ui.theme.VelumTheme
@@ -538,6 +539,7 @@ private fun VelumRoot(container: AppContainer) {
                             },
                             onOpenApiSettings = { navController.navigate(Routes.API) },
                             onOpenModelManager = { navController.navigate(Routes.MODEL_MANAGER) },
+                            onManageSkills = { navController.navigate(Routes.SKILLS) },
                         )
                     }
                     composable(Routes.EXPLORE) {
@@ -547,6 +549,7 @@ private fun VelumRoot(container: AppContainer) {
                             onAutoFlow = { navController.navigate(Routes.AUTOFLOW) },
                             onIntegrations = { navController.navigate(Routes.INTEGRATIONS) },
                             onApiSettings = { navController.navigate(Routes.API) },
+                            onSkills = { navController.navigate(Routes.SKILLS) },
                         )
                     }
                     composable(
@@ -596,6 +599,7 @@ private fun VelumRoot(container: AppContainer) {
                             onStoragePrivacy = { navController.navigate(Routes.STORAGE_PRIVACY) },
                             onAbout = { navController.navigate(Routes.ABOUT) },
                             onP2pSync = { navController.navigate(Routes.P2P_SYNC) },
+                            onSkills = { navController.navigate(Routes.SKILLS) },
                         )
                     }
                     composable(Routes.P2P_SYNC) {
@@ -683,6 +687,15 @@ private fun VelumRoot(container: AppContainer) {
                             container = container,
                             onBack = { navController.popBackStack() },
                             onModelManager = { navController.navigate(Routes.MODEL_MANAGER) },
+                            onApiSettings = { navController.navigate(Routes.API) },
+                            onTemplates = { navController.navigate(Routes.TEMPLATES) },
+                            onSkills = { navController.navigate(Routes.SKILLS) },
+                        )
+                    }
+                    composable(Routes.SKILLS) {
+                        SkillsScreen(
+                            container = container,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable(Routes.MODEL_MANAGER) {

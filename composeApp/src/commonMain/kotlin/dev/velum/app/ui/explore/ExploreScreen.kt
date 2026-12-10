@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.velum.app.di.AppContainer
 import dev.velum.app.i18n.LocalStrings
+import dev.velum.app.ui.brand.VelumBrandIcons
 import dev.velum.app.ui.brand.VelumHero
 import dev.velum.app.ui.brand.VelumWordmark
 import dev.velum.app.ui.components.ChevronRow
@@ -51,6 +52,7 @@ fun ExploreScreen(
     onAutoFlow: () -> Unit,
     onIntegrations: () -> Unit,
     onApiSettings: () -> Unit,
+    onSkills: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val settings by container.settingsRepository.settings.collectAsState()
@@ -145,6 +147,7 @@ fun ExploreScreen(
         Spacer(Modifier.height(12.dp))
 
         ChevronRow(strings.templatesCommunity, onTemplates, icon = Icons.AutoMirrored.Outlined.LibraryBooks)
+        ChevronRow("AI Skills", onSkills, icon = VelumBrandIcons.VelumAi)
         ChevronRow(strings.autoFlow, onAutoFlow, icon = Icons.Outlined.AccountTree)
         ChevronRow(strings.integrations, onIntegrations, icon = Icons.Outlined.Extension)
 

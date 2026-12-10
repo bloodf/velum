@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.velum.app.i18n.LocalStrings
+import dev.velum.app.ui.brand.VelumBrandIcons
 import dev.velum.app.ui.components.ChevronRow
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.components.SectionLabel
@@ -57,6 +58,7 @@ fun SettingsHubScreen(
     onStoragePrivacy: () -> Unit,
     onAbout: () -> Unit,
     onP2pSync: (() -> Unit)? = null,
+    onSkills: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     // Pin ScreenTopBar outside the scroll so Back stays reachable after
@@ -95,8 +97,9 @@ fun SettingsHubScreen(
             SectionLabel(strings.settingsUi.sectionTranscriptionAi)
             ChevronRow(strings.aiProcessing, onAiProcessing, icon = Icons.Outlined.Tune)
             ChevronRow(strings.modelManager, onModelManager, icon = Icons.Outlined.Cloud)
+            ChevronRow("AI Skills", onSkills, icon = VelumBrandIcons.VelumAi)
             ChevronRow(strings.customVocabulary, onMemory, icon = Icons.Outlined.Memory)
-            ChevronRow(strings.personalization, onPersonalization, icon = Icons.Outlined.AutoAwesome)
+            ChevronRow(strings.personalization, onPersonalization, icon = VelumBrandIcons.VelumAi)
             ChevronRow(strings.preferences, onPreferences, icon = Icons.Outlined.Tune, showDivider = false)
 
             SectionLabel(strings.settingsUi.sectionApi)

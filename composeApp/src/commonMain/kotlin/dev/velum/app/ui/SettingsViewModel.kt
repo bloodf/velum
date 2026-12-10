@@ -13,6 +13,7 @@ import dev.velum.core.integrations.ChatGptOAuthStore
 import dev.velum.core.model.AiProviderSettings
 import dev.velum.core.model.ComputeMode
 import dev.velum.core.settings.AiApiTask
+import dev.velum.core.settings.AiBaseUrl
 import dev.velum.core.settings.ApiEndpointProfile
 import dev.velum.core.settings.ApiModelResolver
 import dev.velum.core.settings.ApiProtocolMode
@@ -103,6 +104,73 @@ class SettingsViewModel(
     fun upsertProfile(profile: ApiEndpointProfile) { storageAction { settingsRepository.upsertProfile(profile) } }
     fun deleteProfile(profileId: String) { storageAction { settingsRepository.deleteProfile(profileId) } }
     fun setActiveProfile(profileId: String) { storageAction { settingsRepository.setActiveProfile(profileId) } }
+
+    /**
+     * Atomically creates or updates an endpoint profile from a staged setup draft.
+     * Never persists an empty profile until the user confirms Save.
+     */
+    fun saveProviderProfile(
+        existingProfileId: String?,
+        name: String,
+        baseUrl: String,
+        protocol: ApiProtocolMode,
+        apiKey: String?,
+        autoActivateAndFetch: Boolean = true,
+        onSaved: (String) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            try {
+                val normalizedUrl = AiBaseUrl.normalizeAndValidate(baseUrl)
+                val trimmedName = name.trim().ifBlank {
+                    when {
+                        protocol == ApiProtocolMode.AnthropicCompatible -> "Anthropic"
+                        normalizedUrl.contains("generativelanguage.googleapis.com") -> "Gemini"
+                        normalizedUrl.contains("api.openai.com") -> "OpenAI"
+                        else -> "Custom API"
+                    }
+                }
+                val profileId = existingProfileId ?: nextProfileId(settings.value.profiles)
+                val profile = ApiEndpointProfile(
+                    id = profileId,
+                    name = trimmedName,
+                    baseUrl = normalizedUrl,
+                    protocol = protocol,
+                )
+                settingsRepository.upsertProfile(profile)
+                val trimmedKey = apiKey?.trim().orEmpty()
+                if (trimmedKey.isNotEmpty()) {
+                    settingsRepository.setProfileApiKey(profileId, trimmedKey)
+                }
+                if (autoActivateAndFetch) {
+                    settingsRepository.setActiveProfile(profileId)
+                    if (trimmedKey.isNotEmpty() && settings.value.summaryMode == ComputeMode.Local) {
+                        settingsRepository.setSummaryMode(ComputeMode.Api)
+                    }
+                }
+                clearMessage()
+                onSaved(profileId)
+                val hasKeyNow = trimmedKey.isNotEmpty() ||
+                    !settingsRepository.getProfileApiKey(profileId).isNullOrBlank()
+                if (autoActivateAndFetch && hasKeyNow) {
+                    refreshModels(profileId)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: SecureStoreUnavailableException) {
+                storageFailed()
+            } catch (_: IllegalArgumentException) {
+                _ui.value = SettingsUiState(error = "bad_url", errorStatus = -1)
+            } catch (_: Exception) {
+                _ui.value = SettingsUiState(error = "generic")
+            }
+        }
+    }
+
+    private fun nextProfileId(existing: List<ApiEndpointProfile>): String {
+        var number = existing.size + 1
+        while (existing.any { it.id == "profile-$number" }) number++
+        return "profile-$number"
+    }
     fun setTaskBinding(task: AiApiTask, binding: TaskModelBinding) { storageAction { settingsRepository.setTaskBinding(task, binding) } }
     fun selectTranscriptionModel(id: String) { storageAction { settingsRepository.setTranscriptionModel(id) } }
     fun selectDiarizationModel(id: String) { storageAction { settingsRepository.setDiarizationModel(id) } }

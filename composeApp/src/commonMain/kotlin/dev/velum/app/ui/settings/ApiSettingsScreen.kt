@@ -30,14 +30,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,6 +84,7 @@ import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
 import dev.velum.app.ui.theme.VelumOnWarningContainer
 import dev.velum.app.ui.theme.VelumPositive
+import dev.velum.app.ui.theme.VelumCaution
 import dev.velum.app.ui.theme.VelumShapes
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.velumType
@@ -92,8 +97,26 @@ import dev.velum.core.settings.ApiProviderPreset
 import dev.velum.core.settings.SettingsRepository
 import dev.velum.core.settings.TaskModelBinding
 
+private data class ProviderSetupDraft(
+    val existingProfileId: String?,
+    val brand: AiProviderBrand,
+    val name: String,
+    val baseUrl: String,
+    val protocol: ApiProtocolMode,
+    val allowCustomProtocol: Boolean,
+    val hasExistingKey: Boolean,
+    val keyPlaceholder: String,
+)
+
+private fun isLocalEndpoint(url: String): Boolean {
+    val lower = url.trim().lowercase()
+    return lower.startsWith("http://localhost") ||
+        lower.startsWith("http://127.0.0.1") ||
+        lower.startsWith("http://10.0.2.2")
+}
+
 /** OpenAI-compatible & Anthropic-compatible BYO APIs (official + custom endpoints) — no Velum account. */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ApiSettingsScreen(
     container: AppContainer,
@@ -133,19 +156,63 @@ fun ApiSettingsScreen(
     val activeId = settings.activeProfileId ?: profiles.first().id
     var selectedProfileId by remember(activeId) { mutableStateOf(activeId) }
     val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId } ?: profiles.first()
-
-    var baseUrl by remember(selectedProfile.id, selectedProfile.baseUrl) {
-        mutableStateOf(selectedProfile.baseUrl)
-    }
-    var profileName by remember(selectedProfile.id, selectedProfile.name) {
-        mutableStateOf(selectedProfile.name)
-    }
-    var protocol by remember(selectedProfile.id, selectedProfile.protocol) {
-        mutableStateOf(selectedProfile.protocol)
-    }
-    var apiKey by remember(selectedProfile.id) { mutableStateOf("") }
-    var showKey by remember { mutableStateOf(false) }
+    var activeDraft by remember { mutableStateOf<ProviderSetupDraft?>(null) }
     var modelQuery by remember { mutableStateOf("") }
+
+    fun openPresetDraft(preset: ApiProviderPreset, brand: AiProviderBrand, keyHint: String) {
+        val isCustom = preset == ApiProviderPreset.CustomOpenAi || preset == ApiProviderPreset.CustomAnthropic
+        val matchingExisting = if (isCustom) {
+            null
+        } else {
+            profiles.firstOrNull { p ->
+                p.protocol != ApiProtocolMode.ChatGptOAuth &&
+                    detectProviderBrand(p.protocol, p.baseUrl, p.name) == brand
+            }
+        }
+        activeDraft = if (matchingExisting != null) {
+            ProviderSetupDraft(
+                existingProfileId = matchingExisting.id,
+                brand = brand,
+                name = matchingExisting.name,
+                baseUrl = matchingExisting.baseUrl,
+                protocol = matchingExisting.protocol,
+                allowCustomProtocol = false,
+                hasExistingKey = matchingExisting.id in settings.configuredProfileIds,
+                keyPlaceholder = keyHint,
+            )
+        } else {
+            ProviderSetupDraft(
+                existingProfileId = null,
+                brand = brand,
+                name = preset.defaultName,
+                baseUrl = preset.defaultBaseUrl,
+                protocol = preset.protocol,
+                allowCustomProtocol = isCustom,
+                hasExistingKey = false,
+                keyPlaceholder = keyHint,
+            )
+        }
+    }
+
+    fun openEditDraft(profile: ApiEndpointProfile) {
+        val brand = detectProviderBrand(profile.protocol, profile.baseUrl, profile.name)
+        val keyHint = when (brand) {
+            AiProviderBrand.OpenAi -> "sk-..."
+            AiProviderBrand.Anthropic -> "sk-ant-..."
+            AiProviderBrand.Gemini -> "AIza..."
+            else -> "API key"
+        }
+        activeDraft = ProviderSetupDraft(
+            existingProfileId = profile.id,
+            brand = brand,
+            name = profile.name,
+            baseUrl = profile.baseUrl,
+            protocol = profile.protocol,
+            allowCustomProtocol = brand == AiProviderBrand.Custom || profile.id == ApiModelResolver.DEFAULT_PROFILE_ID,
+            hasExistingKey = profile.id in settings.configuredProfileIds,
+            keyPlaceholder = keyHint,
+        )
+    }
 
     fun taskLabel(task: AiApiTask): String = when (task) {
         AiApiTask.Transcription -> strings.settingsUi.modelForTranscription
@@ -239,6 +306,19 @@ fun ApiSettingsScreen(
                     ApiProtocolMode.OpenAiCompatible -> if (profile.baseUrl.contains("generativelanguage.googleapis.com")) "Gemini API" else "OpenAI API"
                 }
                 val brand = detectProviderBrand(profile.protocol, profile.baseUrl, profile.name)
+                val isOAuth = profile.protocol == ApiProtocolMode.ChatGptOAuth
+                val isConfigured = if (isOAuth) {
+                    chatGptSession?.isSignedIn == true
+                } else {
+                    profile.id in settings.configuredProfileIds
+                }
+                val statusLabel = when {
+                    isOAuth && isConfigured -> "Connected"
+                    isConfigured -> "Key saved"
+                    isLocalEndpoint(profile.baseUrl) -> "Local"
+                    else -> "Needs key"
+                }
+                val statusColor = if (isConfigured || isLocalEndpoint(profile.baseUrl)) VelumPositive else VelumCaution
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -250,7 +330,7 @@ fun ApiSettingsScreen(
                             selectedProfileId = profile.id
                             viewModel.setActiveProfile(profile.id)
                         }
-                        .padding(12.dp),
+                        .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -258,7 +338,7 @@ fun ApiSettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(profile.name, style = MaterialTheme.typography.titleMedium, color = VelumInk)
                             Box(
@@ -274,160 +354,64 @@ fun ApiSettingsScreen(
                                 )
                             }
                         }
-                        Text(profile.baseUrl, style = velumType().monoMeta)
+                        Text(profile.baseUrl, style = velumType().monoMeta, maxLines = 1)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = statusLabel,
+                            color = statusColor,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                     }
                     if (selected) {
                         Icon(Icons.Outlined.Check, contentDescription = null, tint = VelumInk, modifier = Modifier.size(18.dp))
                     }
+                    if (!isOAuth) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button) { openEditDraft(profile) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = strings.edit,
+                                tint = VelumInkSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
+            SectionLabel("Configure a provider")
+            Text(
+                "Tap a provider to enter its API key or endpoint URL. Profiles are only saved once you confirm.",
+                color = VelumInkSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+            Spacer(Modifier.height(8.dp))
             FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BrandedProviderPill(AiProviderBrand.OpenAi, "OpenAI", onClick = {
-                    viewModel.createProfile(ApiProviderPreset.OpenAi) { id -> selectedProfileId = id }
+                    openPresetDraft(ApiProviderPreset.OpenAi, AiProviderBrand.OpenAi, "sk-...")
                 })
                 BrandedProviderPill(AiProviderBrand.Anthropic, "Anthropic", onClick = {
-                    viewModel.createProfile(ApiProviderPreset.Anthropic) { id -> selectedProfileId = id }
+                    openPresetDraft(ApiProviderPreset.Anthropic, AiProviderBrand.Anthropic, "sk-ant-...")
                 })
                 BrandedProviderPill(AiProviderBrand.Gemini, "Gemini", onClick = {
-                    viewModel.createProfile(ApiProviderPreset.Gemini) { id -> selectedProfileId = id }
+                    openPresetDraft(ApiProviderPreset.Gemini, AiProviderBrand.Gemini, "AIza...")
                 })
                 BrandedProviderPill(AiProviderBrand.Custom, "Custom OpenAI", onClick = {
-                    viewModel.createProfile(ApiProviderPreset.CustomOpenAi) { id -> selectedProfileId = id }
+                    openPresetDraft(ApiProviderPreset.CustomOpenAi, AiProviderBrand.Custom, "sk-... (optional for localhost)")
                 })
                 BrandedProviderPill(AiProviderBrand.Custom, "Custom Anthropic", onClick = {
-                    viewModel.createProfile(ApiProviderPreset.CustomAnthropic) { id -> selectedProfileId = id }
+                    openPresetDraft(ApiProviderPreset.CustomAnthropic, AiProviderBrand.Custom, "sk-ant-...")
                 })
-            }
-            Spacer(Modifier.height(8.dp))
-            BlackButton(
-                strings.settingsUi.addEndpointProfile,
-                {
-                    viewModel.createProfile { id -> selectedProfileId = id }
-                },
-                Modifier.padding(horizontal = 20.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = profileName,
-                onValueChange = { profileName = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                label = { Text(strings.settingsUi.profileName) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                label = { Text(strings.baseUrl) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ModePill(
-                    label = "OpenAI mode",
-                    selected = protocol == ApiProtocolMode.OpenAiCompatible,
-                    onClick = { protocol = ApiProtocolMode.OpenAiCompatible },
-                    modifier = Modifier.weight(1f),
-                )
-                ModePill(
-                    label = "Anthropic mode",
-                    selected = protocol == ApiProtocolMode.AnthropicCompatible,
-                    onClick = { protocol = ApiProtocolMode.AnthropicCompatible },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            BlackButton(
-                strings.save,
-                {
-                    viewModel.upsertProfile(
-                        selectedProfile.copy(
-                            name = profileName.trim().ifBlank { selectedProfile.id },
-                            baseUrl = baseUrl,
-                            protocol = protocol,
-                        ),
-                    )
-                },
-                Modifier.padding(horizontal = 20.dp),
-            )
-            if (selectedProfile.id != ApiModelResolver.DEFAULT_PROFILE_ID) {
-                Spacer(Modifier.height(8.dp))
-                OutlineButton(
-                    strings.settingsUi.deleteProfile,
-                    {
-                        viewModel.deleteProfile(selectedProfile.id)
-                        selectedProfileId = ApiModelResolver.DEFAULT_PROFILE_ID
-                    },
-                    Modifier.padding(horizontal = 20.dp),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                label = {
-                    Text(
-                        if (settings.hasApiKey && selectedProfile.id == activeId) {
-                            "${strings.apiKey} (${strings.enabled})"
-                        } else {
-                            strings.apiKey
-                        },
-                    )
-                },
-                singleLine = true,
-                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clickable(role = Role.Button) { showKey = !showKey }
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            if (showKey) strings.settingsUi.hide else strings.settingsUi.show,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = VelumInkSecondary,
-                        )
-                    }
-                },
-                shape = VelumShapes.Input,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                BlackButton(
-                    strings.save,
-                    {
-                        viewModel.setProfileApiKey(selectedProfile.id, apiKey)
-                        apiKey = ""
-                        viewModel.refreshModels(selectedProfile.id)
-                    },
-                    Modifier.weight(1f),
-                    enabled = apiKey.isNotBlank(),
-                )
-                OutlineButton(
-                    strings.settingsUi.clear,
-                    {
-                        viewModel.setProfileApiKey(selectedProfile.id, "")
-                        apiKey = ""
-                    },
-                    Modifier.weight(1f),
-                )
             }
             Spacer(Modifier.height(20.dp))
             Row(
@@ -515,6 +499,43 @@ fun ApiSettingsScreen(
             )
             Spacer(Modifier.height(40.dp))
         }
+    }
+
+    activeDraft?.let { draft ->
+        ProviderSetupSheet(
+            draft = draft,
+            onDismiss = { activeDraft = null },
+            onSave = { name, url, proto, key ->
+                viewModel.saveProviderProfile(
+                    existingProfileId = draft.existingProfileId,
+                    name = name,
+                    baseUrl = url,
+                    protocol = proto,
+                    apiKey = key.takeIf { it.isNotBlank() },
+                    autoActivateAndFetch = true,
+                ) { savedId ->
+                    selectedProfileId = savedId
+                }
+                activeDraft = null
+            },
+            onClearKey = if (draft.existingProfileId != null && draft.hasExistingKey) {
+                {
+                    viewModel.setProfileApiKey(draft.existingProfileId, "")
+                    activeDraft = null
+                }
+            } else {
+                null
+            },
+            onDelete = if (draft.existingProfileId != null && draft.existingProfileId != ApiModelResolver.DEFAULT_PROFILE_ID) {
+                {
+                    viewModel.deleteProfile(draft.existingProfileId)
+                    selectedProfileId = ApiModelResolver.DEFAULT_PROFILE_ID
+                    activeDraft = null
+                }
+            } else {
+                null
+            },
+        )
     }
 
     if (confirmClearAllKeys) {
@@ -680,6 +701,172 @@ private fun ManualModelField(
         Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         enabled = value.isNotBlank(),
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProviderSetupSheet(
+    draft: ProviderSetupDraft,
+    onDismiss: () -> Unit,
+    onSave: (name: String, baseUrl: String, protocol: ApiProtocolMode, apiKey: String) -> Unit,
+    onClearKey: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+) {
+    val strings = LocalStrings.current
+    var name by remember(draft) { mutableStateOf(draft.name) }
+    var baseUrl by remember(draft) { mutableStateOf(draft.baseUrl) }
+    var protocol by remember(draft) { mutableStateOf(draft.protocol) }
+    var apiKey by remember(draft) { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+
+    val isNew = draft.existingProfileId == null
+    val localEndpoint = isLocalEndpoint(baseUrl)
+    val canSave = baseUrl.isNotBlank() && (!isNew || apiKey.isNotBlank() || localEndpoint)
+    val saveLabel = when {
+        apiKey.isNotBlank() -> "Save & fetch models"
+        isNew && localEndpoint -> "Save local endpoint"
+        else -> strings.save
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = VelumSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ProviderBrandBadge(brand = draft.brand)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (isNew) "Connect ${draft.name}" else "Edit ${draft.name}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = VelumInk,
+                    )
+                    Text(
+                        text = if (draft.hasExistingKey) "API key saved securely on device" else "Stored only in this device's secure vault",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (draft.hasExistingKey) VelumPositive else VelumInkSecondary,
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(strings.settingsUi.profileName) },
+                singleLine = true,
+                shape = VelumShapes.Input,
+            )
+
+            OutlinedTextField(
+                value = baseUrl,
+                onValueChange = { baseUrl = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(strings.baseUrl) },
+                singleLine = true,
+                shape = VelumShapes.Input,
+            )
+
+            if (draft.allowCustomProtocol) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ModePill(
+                        label = "OpenAI API",
+                        selected = protocol == ApiProtocolMode.OpenAiCompatible,
+                        onClick = { protocol = ApiProtocolMode.OpenAiCompatible },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ModePill(
+                        label = "Anthropic API",
+                        selected = protocol == ApiProtocolMode.AnthropicCompatible,
+                        onClick = { protocol = ApiProtocolMode.AnthropicCompatible },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = {
+                    Text(
+                        if (draft.hasExistingKey) "${strings.apiKey} (leave blank to keep saved)" else strings.apiKey,
+                    )
+                },
+                placeholder = { Text(draft.keyPlaceholder, color = VelumInkSecondary) },
+                singleLine = true,
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(role = Role.Button) { showKey = !showKey }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (showKey) strings.settingsUi.hide else strings.settingsUi.show,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = VelumInkSecondary,
+                        )
+                    }
+                },
+                shape = VelumShapes.Input,
+            )
+
+            if (isNew && apiKey.isBlank() && !localEndpoint) {
+                Text(
+                    "Enter an API key to save this provider profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VelumInkSecondary,
+                )
+            }
+
+            BlackButton(
+                text = saveLabel,
+                onClick = { onSave(name, baseUrl, protocol, apiKey) },
+                enabled = canSave,
+            )
+
+            if (onClearKey != null || onDelete != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (onClearKey != null) {
+                        OutlineButton(
+                            text = "Clear key",
+                            onClick = onClearKey,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (onDelete != null) {
+                        OutlineActionButton(
+                            text = strings.settingsUi.deleteProfile,
+                            onClick = onDelete,
+                            destructive = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
 }
 
 /** Localized text for a failed model refresh; the raw error (English, or a provider's) is never shown. */

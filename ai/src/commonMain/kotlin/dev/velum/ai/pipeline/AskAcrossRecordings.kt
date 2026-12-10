@@ -6,10 +6,14 @@ import dev.velum.ai.engine.AiTaskRouter
 import dev.velum.ai.engine.LlmRequest
 import dev.velum.core.data.VelumRepository
 import dev.velum.core.db.Recording
+import dev.velum.core.integrations.ChatGptOAuthStore
 import dev.velum.core.model.ComputeMode
 import dev.velum.core.search.FtsQuery
 import dev.velum.core.settings.AiApiTask
+import dev.velum.core.settings.ApiProtocolMode
 import dev.velum.core.settings.SettingsRepository
+import dev.velum.core.skills.AiSkillPromptComposer
+import dev.velum.core.skills.AiSkillScope
 
 /**
  * Ask a question across the whole library: FTS retrieval over transcripts/summaries,
@@ -19,6 +23,7 @@ class AskAcrossRecordings(
     private val aiRouter: AiTaskRouter,
     private val repository: VelumRepository,
     private val settings: SettingsRepository,
+    private val chatGptOAuthStore: ChatGptOAuthStore? = null,
 ) {
     data class Citation(
         val recordingId: String,
@@ -42,10 +47,12 @@ class AskAcrossRecordings(
         question: String,
         limit: Int = 5,
         allRecordings: List<Recording>? = null,
+        extraSkillIds: Set<String> = emptySet(),
     ): Answer {
         val q = question.trim()
         require(q.isNotEmpty()) { "Question is blank" }
         val cfg = settings.settings.value
+        val prefs = settings.preferences.value
         ensureApiKeyIfNeeded(cfg.summaryMode)
 
         val recordings = allRecordings ?: repository.getAllRecordings()
@@ -75,11 +82,39 @@ class AskAcrossRecordings(
                 append(c.snippet.trim()).append("\n\n")
             }
         }
+        val personalization = runCatching {
+            repository.personalizationPromptFragment(includeMemory = prefs.useSavedMemory)
+        }.getOrDefault("")
+        val effectiveSkills = buildList {
+            addAll(settings.activeSkillsFor(AiSkillScope.Ask))
+            if (extraSkillIds.isNotEmpty()) {
+                val already = mapTo(mutableSetOf()) { it.id }
+                settings.aiSkills.value
+                    .filter { it.id in extraSkillIds && it.id !in already }
+                    .forEach { add(it.copy(enabled = true)) }
+            }
+        }
+        val skillsPrompt = AiSkillPromptComposer.compose(
+            skills = effectiveSkills,
+            maxChars = if (cfg.summaryMode == ComputeMode.Local) 1_600 else 6_000,
+        )
         val system = buildString {
             append("You answer questions using ONLY the numbered source excerpts below. ")
             append("Reply in Markdown. Cite sources inline as [1], [2], etc. ")
-            append("If the excerpts are insufficient, say what is missing. Never invent facts.\n\n")
-            append("--- Sources ---\n")
+            append("If the excerpts are insufficient, say what is missing. Never invent facts.\n")
+            if (personalization.isNotBlank()) {
+                append('\n').append(personalization).append('\n')
+            }
+            if (prefs.customInstructions.isNotBlank()) {
+                append("Custom instructions: ").append(prefs.customInstructions).append('\n')
+            }
+            if (prefs.contentFocus.isNotBlank()) {
+                append("Content focus: ").append(prefs.contentFocus).append('\n')
+            }
+            if (skillsPrompt.isNotBlank()) {
+                append('\n').append(skillsPrompt).append('\n')
+            }
+            append("\n--- Sources ---\n")
             append(corpus)
         }
         val llm = aiRouter.llm()
@@ -208,6 +243,15 @@ class AskAcrossRecordings(
     private suspend fun ensureApiKeyIfNeeded(mode: ComputeMode) {
         if (mode != ComputeMode.Api) return
         val resolved = settings.resolveApiModel(AiApiTask.Ask)
+        if (resolved.protocol == ApiProtocolMode.ChatGptOAuth) {
+            val signedIn = chatGptOAuthStore?.load()?.isSignedIn == true
+            if (!signedIn) {
+                throw MissingApiKeyException(
+                    "Sign in with ChatGPT in Settings → AI provider first.",
+                )
+            }
+            return
+        }
         val key = settings.getProfileApiKey(resolved.profileId)
         if (key.isNullOrBlank()) {
             throw MissingApiKeyException(

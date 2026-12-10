@@ -102,9 +102,12 @@ import dev.velum.app.platform.localizedLabel
 import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
 import dev.velum.app.platform.canExportPdf
+import dev.velum.app.platform.openCalendarInsert
+import dev.velum.app.platform.openEmailCompose
 import dev.velum.app.platform.recordingsDirectoryPath
 import dev.velum.app.platform.sharePdf
 import dev.velum.app.platform.shareText
+import dev.velum.core.integrations.OAuthProvider
 import dev.velum.app.ui.brand.VelumBrandIcons
 import dev.velum.app.ui.components.AiGlowFooter
 import dev.velum.app.ui.components.BlackButton
@@ -193,6 +196,11 @@ fun RecordingDetailScreen(
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var slackReady by remember { mutableStateOf(false) }
     var notionReady by remember { mutableStateOf(false) }
+    var googleConnected by remember { mutableStateOf(false) }
+    var microsoftConnected by remember { mutableStateOf(false) }
+    var showGmailDraftDialog by remember { mutableStateOf(false) }
+    var gmailRecipient by remember { mutableStateOf("") }
+    var workspaceBusy by remember { mutableStateOf(false) }
     // Slack / Notion send note text off the device: each send is confirmed first. Null when no dialog is open.
     var confirmDestination by remember { mutableStateOf<NoteDestination?>(null) }
     var sendingDestination by remember { mutableStateOf(false) }
@@ -571,6 +579,8 @@ fun RecordingDetailScreen(
         }
         slackReady = ready { container.slackSettings.isConfigured() }
         notionReady = ready { container.notionSettings.isConfigured() }
+        googleConnected = ready { container.multiProviderOAuth.loadTokens(OAuthProvider.Google) != null }
+        microsoftConnected = ready { container.multiProviderOAuth.loadTokens(OAuthProvider.Microsoft) != null }
     }
 
     confirmDestination?.let { destination ->
@@ -657,6 +667,100 @@ fun RecordingDetailScreen(
                     copyToClipboard(RecordingExport.plainText(transcript.ifBlank { md }))
                     exportStatus = strings.ux.copiedToClipboard
                 }
+                ExportOption("Sync title from Calendar") {
+                    showExport = false
+                    if (!workspaceBusy) {
+                        workspaceBusy = true
+                        exportStatus = "Checking calendar…"
+                        scope.launch {
+                            try {
+                                val res = container.enrichRecordingFromCalendar(recordingId)
+                                exportStatus = res.fold(
+                                    onSuccess = { ev ->
+                                        if (ev != null) "Calendar matched: ${ev.title}" else "No matching calendar event found"
+                                    },
+                                    onFailure = { err -> err.message ?: "Calendar lookup failed" },
+                                )
+                            } finally {
+                                workspaceBusy = false
+                            }
+                        }
+                    }
+                }
+                ExportOption("Create Calendar Event") {
+                    showExport = false
+                    openCalendarInsert(title, summary.ifBlank { transcript.take(2000) })
+                }
+                if (googleConnected) {
+                    ExportOption("Draft in Gmail") {
+                        showExport = false
+                        showGmailDraftDialog = true
+                    }
+                    ExportOption("Export to Google Docs") {
+                        showExport = false
+                        if (!workspaceBusy) {
+                            workspaceBusy = true
+                            exportStatus = "Exporting to Google Docs…"
+                            scope.launch {
+                                try {
+                                    val res = container.exportToGoogleDocs(recordingId)
+                                    exportStatus = res.fold(
+                                        onSuccess = { doc -> "Saved to Google Docs (${doc.documentId.take(8)}…)" },
+                                        onFailure = { err -> err.message ?: "Google Docs export failed" },
+                                    )
+                                } finally {
+                                    workspaceBusy = false
+                                }
+                            }
+                        }
+                    }
+                    ExportOption("Upload to Google Drive") {
+                        showExport = false
+                        if (!workspaceBusy) {
+                            workspaceBusy = true
+                            exportStatus = "Uploading to Google Drive…"
+                            scope.launch {
+                                try {
+                                    val res = container.uploadToGoogleDrive(recordingId)
+                                    exportStatus = res.fold(
+                                        onSuccess = { "Uploaded to Google Drive" },
+                                        onFailure = { err -> err.message ?: "Google Drive upload failed" },
+                                    )
+                                } finally {
+                                    workspaceBusy = false
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ExportOption("Compose in Gmail / Mail") {
+                        showExport = false
+                        openEmailCompose(
+                            subject = title,
+                            body = RecordingExport.plainText(summary.ifBlank { md }),
+                        )
+                    }
+                }
+                if (microsoftConnected) {
+                    ExportOption("Export to OneNote") {
+                        showExport = false
+                        if (!workspaceBusy) {
+                            workspaceBusy = true
+                            exportStatus = "Exporting to OneNote…"
+                            scope.launch {
+                                try {
+                                    val res = container.exportToOneNote(recordingId)
+                                    exportStatus = res.fold(
+                                        onSuccess = { "Saved to OneNote" },
+                                        onFailure = { err -> err.message ?: "OneNote export failed" },
+                                    )
+                                } finally {
+                                    workspaceBusy = false
+                                }
+                            }
+                        }
+                    }
+                }
                 if (slackReady) {
                     ExportOption(strings.added.destinations.postToSlack) {
                         showExport = false
@@ -672,6 +776,65 @@ fun RecordingDetailScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showGmailDraftDialog) {
+        AlertDialog(
+            onDismissRequest = { showGmailDraftDialog = false },
+            title = { Text("Create Gmail draft") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Creates a draft in Gmail — Velum never auto-sends emails.",
+                        color = VelumInkSecondary,
+                        fontSize = 13.sp,
+                    )
+                    BasicTextField(
+                        value = gmailRecipient,
+                        onValueChange = { gmailRecipient = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = VelumInk, fontSize = 15.sp),
+                        cursorBrush = SolidColor(VelumInk),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, VelumDivider, RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        decorationBox = { inner ->
+                            if (gmailRecipient.isEmpty()) {
+                                Text("Recipient email (optional)", color = VelumInkSecondary)
+                            }
+                            inner()
+                        },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val to = gmailRecipient.trim()
+                        showGmailDraftDialog = false
+                        if (!workspaceBusy) {
+                            workspaceBusy = true
+                            exportStatus = "Creating Gmail draft…"
+                            scope.launch {
+                                try {
+                                    val res = container.createGmailDraft(recordingId, to)
+                                    exportStatus = res.fold(
+                                        onSuccess = { "Gmail draft saved" },
+                                        onFailure = { err -> err.message ?: "Gmail draft failed" },
+                                    )
+                                } finally {
+                                    workspaceBusy = false
+                                }
+                            }
+                        }
+                    },
+                ) { Text("Create draft") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGmailDraftDialog = false }) { Text(strings.cancel) }
+            },
+        )
     }
 
     if (showAskAi) {

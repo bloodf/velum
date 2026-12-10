@@ -20,11 +20,15 @@ import dev.velum.ai.local.defaultModelStoreRoot
 import dev.velum.ai.local.walkFiles
 import dev.velum.core.data.VelumRepository
 import dev.velum.core.data.WipeGate
+import dev.velum.core.integrations.ChatGptOAuthStore
 import dev.velum.core.model.ProcessingWarning
 import dev.velum.core.model.ComputeMode
 import dev.velum.core.settings.AiApiTask
 import dev.velum.core.settings.ApiModelOverride
+import dev.velum.core.settings.ApiProtocolMode
 import dev.velum.core.settings.SettingsRepository
+import dev.velum.core.skills.AiSkillPromptComposer
+import dev.velum.core.skills.AiSkillScope
 import dev.velum.core.templates.BuiltinTemplateCatalog
 import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
@@ -135,6 +139,7 @@ class RecordingProcessor(
     private val wipeGate: WipeGate = WipeGate(),
     /** Where decoded audio spills, under `tmp/`. The wipe and the startup sweep look here. */
     val pcmSpillRoot: ModelStoreDir = ModelStoreDir(defaultModelStoreRoot().absolutePath),
+    private val chatGptOAuthStore: ChatGptOAuthStore? = null,
 ) {
     private data class Admission(val deleting: Set<String> = emptySet(), val runs: Map<String, Set<Deferred<*>>> = emptyMap())
     private val admission = MutableStateFlow(Admission())
@@ -557,9 +562,12 @@ class RecordingProcessor(
                 audioLanguage = cfg.audioLanguage,
             )
             // Exact row first: an edited builtin keeps its id (builtin = 0) and must win over
-            // legacy / removed-duplicate alias resolution (#99).
-            val exactTemplate = templateId?.takeIf { it.isNotBlank() }?.let { repository.getTemplate(it) }
-            val resolvedTemplateId = effectiveTemplateId(exactTemplate?.id, templateId)
+            // legacy / removed-duplicate alias resolution (#99). When no template was passed,
+            // honor the user's preferred default template before falling back to the builtin default.
+            val requestedTemplateId = templateId?.takeIf { it.isNotBlank() }
+                ?: prefs.defaultTemplateId.takeIf { it.isNotBlank() }
+            val exactTemplate = requestedTemplateId?.let { repository.getTemplate(it) }
+            val resolvedTemplateId = effectiveTemplateId(exactTemplate?.id, requestedTemplateId)
             val dbTemplate = exactTemplate ?: repository.getTemplate(resolvedTemplateId)
             val catalogEntry = BuiltinTemplateCatalog.get(resolvedTemplateId)
             val baseTemplate = dbTemplate?.system_prompt
@@ -569,6 +577,10 @@ class RecordingProcessor(
                 templateId = resolvedTemplateId,
                 basePrompt = baseTemplate,
                 language = summaryLang,
+            )
+            val skillsPrompt = AiSkillPromptComposer.compose(
+                skills = settings.activeSkillsFor(AiSkillScope.Summary),
+                maxChars = if (cfg.summaryMode == ComputeMode.Local) 1_600 else 6_000,
             )
             val templatePrompt = buildString {
                 append(localizedTemplate)
@@ -580,6 +592,9 @@ class RecordingProcessor(
                 }
                 if (prefs.contentFocus.isNotBlank()) {
                     append("\nContent focus: ").append(prefs.contentFocus)
+                }
+                if (skillsPrompt.isNotBlank()) {
+                    append("\n\n").append(skillsPrompt)
                 }
             }
             val templateOverride = run {
@@ -760,6 +775,15 @@ class RecordingProcessor(
     ) {
         if (mode != ComputeMode.Api) return
         val resolved = settings.resolveApiModel(apiTask, apiModelOverride)
+        if (resolved.protocol == ApiProtocolMode.ChatGptOAuth) {
+            val signedIn = chatGptOAuthStore?.load()?.isSignedIn == true
+            if (!signedIn) {
+                throw MissingApiKeyException(
+                    "Sign in with ChatGPT in Settings → AI provider first.",
+                )
+            }
+            return
+        }
         val key = settings.getProfileApiKey(resolved.profileId)
         if (key.isNullOrBlank()) {
             throw MissingApiKeyException(

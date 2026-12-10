@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Stop
@@ -81,6 +83,7 @@ import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.velumType
 import dev.velum.core.model.ComputeMode
 import dev.velum.core.settings.ApiProtocolMode
+import dev.velum.core.skills.AiSkillScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -95,11 +98,14 @@ fun AskAcrossScreen(
     initialQuestion: String = "",
     onOpenApiSettings: (() -> Unit)? = null,
     onOpenModelManager: (() -> Unit)? = null,
+    onManageSkills: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
     val recordings by remember(container) { container.repository.observeRecordings() }.collectAsState(emptyList())
     val settings by container.settingsViewModel.settings.collectAsState()
+    val allSkills by container.settingsRepository.aiSkills.collectAsState()
+    val askSkills = remember(allSkills) { allSkills.filter { it.appliesTo(AiSkillScope.Ask) } }
     val settingsUi by container.settingsViewModel.ui.collectAsState()
     val chatGptSession by container.settingsViewModel.chatGptSession.collectAsState()
     val localModels by container.localModelManager.states.collectAsState()
@@ -167,10 +173,24 @@ fun AskAcrossScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(start = 8.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = strings.ux.back,
+                    tint = VelumInk,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -429,6 +449,65 @@ fun AskAcrossScreen(
             }
 
             Spacer(Modifier.height(12.dp))
+        }
+
+        // Live toggleable AI Skills strip
+        if (askSkills.isNotEmpty() || onManageSkills != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                askSkills.take(6).forEach { skill ->
+                    val enabled = skill.enabled
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (enabled) VelumBlack else VelumSurface)
+                            .border(1.dp, if (enabled) VelumBlack else VelumDivider, RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button) {
+                                container.settingsViewModel.runStorageAction {
+                                    container.settingsRepository.toggleSkill(skill.id, !enabled)
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = VelumBrandIcons.VelumAi,
+                            contentDescription = null,
+                            tint = if (enabled) VelumOnBlack else VelumInkSecondary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = skill.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (enabled) VelumOnBlack else VelumInk,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (onManageSkills != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(VelumAccentSubtle)
+                            .border(1.dp, VelumDivider, RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button, onClick = onManageSkills)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "+ Skills",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VelumInk,
+                        )
+                    }
+                }
+            }
         }
 
         // Pill Composer Bar (modeled on Vezuna's 26dp-radius ChatComposerBar)
