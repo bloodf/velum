@@ -93,6 +93,7 @@ fun SkillsScreen(
     onBack: () -> Unit,
 ) {
     val strings = LocalStrings.current
+    val isPt = strings.localeTag.startsWith("pt", ignoreCase = true)
     val haptics = LocalHaptics.current
     val skills by container.settingsRepository.aiSkills.collectAsState()
     var filter by remember { mutableStateOf(SkillFilter.All) }
@@ -117,7 +118,7 @@ fun SkillsScreen(
             .background(VelumBg),
     ) {
         ScreenTopBar(
-            title = "AI Skills",
+            title = if (isPt) "Skills de IA" else "AI Skills",
             onBack = onBack,
             trailing = {
                 Row(
@@ -141,7 +142,7 @@ fun SkillsScreen(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "New skill",
+                        text = if (isPt) "Nova skill" else "New skill",
                         color = VelumOnBlack,
                         style = MaterialTheme.typography.labelMedium,
                     )
@@ -180,12 +181,20 @@ fun SkillsScreen(
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = if (activeCount == 1) "1 skill active" else "$activeCount skills active",
+                            text = if (isPt) {
+                                if (activeCount == 1) "1 skill ativa" else "$activeCount skills ativas"
+                            } else {
+                                if (activeCount == 1) "1 skill active" else "$activeCount skills active"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = VelumInk,
                         )
                         Text(
-                            text = "Enabled skills automatically shape recording summaries and Ask AI answers.",
+                            text = if (isPt) {
+                                "Skills ativas aprimoram automaticamente os resumos e o Perguntar à IA."
+                            } else {
+                                "Enabled skills automatically shape recording summaries and Ask AI answers."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = VelumInkSecondary,
                         )

@@ -838,6 +838,8 @@ class VelumRepository(
         // By table, not per recording: a job that finished after its recording was deleted leaves orphans.
         q.deleteAllSpeakers()
         q.deleteAllSummaryVersions()
+        q.deleteAllSyncRecordState()
+        q.deleteAllSyncPeerCursors()
         deleteMetaPrefix(PROCESSING_ERROR_PREFIX)
         deleteMetaPrefix(IMPORT_HASH_PREFIX)
         deleteMetaPrefix(IMPORT_DELETED_PREFIX)

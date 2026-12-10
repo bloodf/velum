@@ -76,7 +76,10 @@ class OAuthTokenClient(
         }
         val body = resp.bodyAsText()
         if (!resp.status.isSuccess()) {
-            throw OAuthReauthRequiredException("${provider.id} OAuth token refresh failed (HTTP ${resp.status.value}); sign in again")
+            if (resp.status.value == 400 || resp.status.value == 401) {
+                throw OAuthReauthRequiredException("${provider.id} OAuth session expired (HTTP ${resp.status.value}); sign in again")
+            }
+            throw IllegalStateException("${provider.id} OAuth token refresh failed temporarily (HTTP ${resp.status.value})")
         }
         return parseTokenResponse(body, nowEpochSeconds, fallbackRefresh = refreshToken)
     }

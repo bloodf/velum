@@ -598,7 +598,11 @@ private fun VelumRoot(container: AppContainer) {
                             onAppearance = { navController.navigate(Routes.APPEARANCE) },
                             onStoragePrivacy = { navController.navigate(Routes.STORAGE_PRIVACY) },
                             onAbout = { navController.navigate(Routes.ABOUT) },
-                            onP2pSync = { navController.navigate(Routes.P2P_SYNC) },
+                            onP2pSync = if (dev.velum.app.sync.isLanP2pSyncSupported()) {
+                                { navController.navigate(Routes.P2P_SYNC) }
+                            } else {
+                                null
+                            },
                             onSkills = { navController.navigate(Routes.SKILLS) },
                         )
                     }

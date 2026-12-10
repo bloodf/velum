@@ -145,6 +145,11 @@ class PairedPeerStore(
         store.putString(KEY_PAIRED_PEERS, json.encodeToString(peers))
     }
 
+    /** Removes local sync identity, paired peers, and retired keys during "Wipe all data". */
+    suspend fun clearAll() {
+        store.removeWithPrefix("sync.")
+    }
+
     companion object {
         const val KEY_LOCAL_IDENTITY = "sync.local_identity_v1"
         const val KEY_PAIRED_PEERS = "sync.paired_peers_v1"

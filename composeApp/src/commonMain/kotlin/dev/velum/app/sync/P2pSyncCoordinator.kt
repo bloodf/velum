@@ -34,6 +34,9 @@ data class P2pSyncUiState(
     val status: P2pSyncStatus = P2pSyncStatus.Idle,
 )
 
+/** True on platforms where direct LAN TCP P2P sync is implemented (Android, Desktop). */
+expect fun isLanP2pSyncSupported(): Boolean
+
 internal expect suspend fun syncPeerOverLan(
     host: String,
     port: Int,

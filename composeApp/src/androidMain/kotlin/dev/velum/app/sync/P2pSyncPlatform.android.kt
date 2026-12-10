@@ -16,6 +16,8 @@ import dev.velum.core.sync.SyncMergeReport
 import dev.velum.core.sync.TcpSyncClient
 import java.util.concurrent.TimeUnit
 
+actual fun isLanP2pSyncSupported(): Boolean = true
+
 internal actual suspend fun syncPeerOverLan(
     host: String,
     port: Int,

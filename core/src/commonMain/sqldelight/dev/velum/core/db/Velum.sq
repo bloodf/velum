@@ -405,3 +405,9 @@ INSERT OR REPLACE INTO sync_peer_cursor(
 
 selectSyncPeerCursor:
 SELECT * FROM sync_peer_cursor WHERE peer_id = ?;
+
+deleteAllSyncRecordState:
+DELETE FROM sync_record_state;
+
+deleteAllSyncPeerCursors:
+DELETE FROM sync_peer_cursor;

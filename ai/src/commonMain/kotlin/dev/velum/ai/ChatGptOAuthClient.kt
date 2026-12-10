@@ -12,6 +12,8 @@ import io.ktor.http.Parameters
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 /**
@@ -127,15 +129,28 @@ object ChatGptOAuthClient {
         }
     }
 
+    private val lifecycleMutex = Mutex()
+    private var sessionGeneration: Long = 0L
+
+    /** Invalidates any in-flight token refresh so sign-out or wipe can never be resurrected. */
+    suspend fun invalidateSession() {
+        lifecycleMutex.withLock {
+            sessionGeneration += 1L
+        }
+    }
+
     /**
      * Returns a valid Bearer access token for ChatGPT OAuth, proactively refreshing 60s before expiry.
+     * Serializes refreshes via [lifecycleMutex] and checks [sessionGeneration] so concurrent calls
+     * never collide on a rotating refresh token and sign-out/wipe cannot be undone by an in-flight refresh.
      */
     suspend fun getValidAccessToken(
         httpClient: HttpClient,
         store: ChatGptOAuthStore,
         nowEpochSeconds: () -> Long = ::epochSecondsNow,
         forceRefresh: Boolean = false,
-    ): String {
+    ): String = lifecycleMutex.withLock {
+        val genAtStart = sessionGeneration
         val session = store.load()
             ?: throw MissingApiKeyException("Sign in with ChatGPT in Settings → AI provider first.")
         if (!session.isSignedIn) {
@@ -145,9 +160,12 @@ object ChatGptOAuthClient {
         val needsRefresh = forceRefresh ||
             session.accessToken.isBlank() ||
             now >= session.expiresAtEpochSeconds - 60L
-        if (!needsRefresh) return session.accessToken
+        if (!needsRefresh) return@withLock session.accessToken
         val refreshed = refreshToken(httpClient, session, nowEpochSeconds)
+        if (sessionGeneration != genAtStart) {
+            throw MissingApiKeyException("ChatGPT session was signed out.")
+        }
         store.save(refreshed)
-        return refreshed.accessToken
+        refreshed.accessToken
     }
 }

@@ -89,6 +89,15 @@ object AiBaseUrl {
         return false
     }
 
+    /** True for loopback endpoints (Ollama / LM Studio / local gateway) where an API key may be omitted. */
+    fun isLoopback(raw: String): Boolean = runCatching {
+        val parsed = parseStrict(raw, label = "API base URL", trimTrailingSlash = true)
+        parsed.host == "localhost" ||
+            parsed.host == "127.0.0.1" ||
+            parsed.host == "::1" ||
+            parsed.host == EMULATOR_HOST
+    }.getOrDefault(false)
+
     internal fun isPrivateNetworkIp(host: String): Boolean {
         if (host.startsWith("fc") || host.startsWith("fd")) return host.contains(':')
         val parts = host.split('.')

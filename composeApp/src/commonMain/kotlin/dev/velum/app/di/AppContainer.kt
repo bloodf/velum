@@ -291,99 +291,105 @@ class AppContainer(
 
     /** Creates a Gmail draft (never auto-sends) from a recording's summary/transcript. */
     suspend fun createGmailDraft(recordingId: String, to: String): Result<GmailDraftResult> = runCatching {
-        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
-        val token = validWorkspaceToken(OAuthProvider.Google)
-        val body = rec.summary_markdown?.takeIf { it.isNotBlank() }
-            ?: rec.transcript?.takeIf { it.isNotBlank() }
-            ?: "Notes from ${rec.title}"
-        gmailDraftClient.createDraft(
-            accessToken = token,
-            to = to,
-            subject = rec.title,
-            markdownBody = body,
-        )
+        wipeGate.guard {
+            val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+            val token = validWorkspaceToken(OAuthProvider.Google)
+            val body = rec.summary_markdown?.takeIf { it.isNotBlank() }
+                ?: rec.transcript?.takeIf { it.isNotBlank() }
+                ?: "Notes from ${rec.title}"
+            gmailDraftClient.createDraft(
+                accessToken = token,
+                to = to,
+                subject = rec.title,
+                markdownBody = body,
+            )
+        } ?: error("Unavailable while wiping data")
     }
 
     /** Exports a recording's notes to Google Docs. */
     suspend fun exportToGoogleDocs(recordingId: String): Result<ExportedGoogleDoc> = runCatching {
-        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
-        val token = validWorkspaceToken(OAuthProvider.Google)
-        val md = buildString {
-            rec.summary_markdown?.takeIf { it.isNotBlank() }?.let { append(it).append("\n\n") }
-            rec.transcript?.takeIf { it.isNotBlank() }?.let { append("## Transcript\n\n").append(it) }
-        }.ifBlank { rec.title }
-        googleDocsExporter.exportNote(
-            accessToken = token,
-            title = rec.title,
-            markdown = md,
-        )
+        wipeGate.guard {
+            val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+            val token = validWorkspaceToken(OAuthProvider.Google)
+            val md = buildString {
+                rec.summary_markdown?.takeIf { it.isNotBlank() }?.let { append(it).append("\n\n") }
+                rec.transcript?.takeIf { it.isNotBlank() }?.let { append("## Transcript\n\n").append(it) }
+            }.ifBlank { rec.title }
+            googleDocsExporter.exportNote(
+                accessToken = token,
+                title = rec.title,
+                markdown = md,
+            )
+        } ?: error("Unavailable while wiping data")
     }
 
     /** Uploads a recording's Markdown note to Google Drive. */
     suspend fun uploadToGoogleDrive(recordingId: String): Result<DriveUploadResult> = runCatching {
-        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
-        val token = validWorkspaceToken(OAuthProvider.Google)
-        val safeName = rec.title.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "velum-note" } + ".md"
-        val md = buildString {
-            append("# ").append(rec.title).append("\n\n")
-            rec.summary_markdown?.takeIf { it.isNotBlank() }?.let { append(it).append("\n\n") }
-            rec.transcript?.takeIf { it.isNotBlank() }?.let { append("## Transcript\n\n").append(it) }
-        }
-        googleDriveExporter.uploadSmallArtifact(
-            accessToken = token,
-            filename = safeName,
-            mimeType = "text/markdown",
-            bytes = md.encodeToByteArray(),
-        )
+        wipeGate.guard {
+            val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+            val token = validWorkspaceToken(OAuthProvider.Google)
+            val safeName = rec.title.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "velum-note" } + ".md"
+            val md = buildString {
+                append("# ").append(rec.title).append("\n\n")
+                rec.summary_markdown?.takeIf { it.isNotBlank() }?.let { append(it).append("\n\n") }
+                rec.transcript?.takeIf { it.isNotBlank() }?.let { append("## Transcript\n\n").append(it) }
+            }
+            googleDriveExporter.uploadSmallArtifact(
+                accessToken = token,
+                filename = safeName,
+                mimeType = "text/markdown",
+                bytes = md.encodeToByteArray(),
+            )
+        } ?: error("Unavailable while wiping data")
     }
 
-    /** Enriches a recording's title from Google Calendar, Outlook Calendar, or Device Calendar. */
-    suspend fun enrichRecordingFromCalendar(recordingId: String): Result<EnrichedCalendarEvent?> = runCatching {
-        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
-        val startSec = (rec.started_at - 900L).coerceAtLeast(0L)
-        val endSec = rec.started_at + rec.duration_seconds.coerceAtLeast(1800L) + 900L
-        val startIso = formatEpochSecondsIsoUtc(startSec)
-        val endIso = formatEpochSecondsIsoUtc(endSec)
+    /** Looks up a matching event from Google Calendar, Outlook Calendar, or Device Calendar without overwriting title. */
+    suspend fun findMatchingCalendarEvent(recordingId: String): Result<EnrichedCalendarEvent?> = runCatching {
+        wipeGate.guard {
+            val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+            val startSec = (rec.started_at - 900L).coerceAtLeast(0L)
+            val endSec = rec.started_at + rec.duration_seconds.coerceAtLeast(1800L) + 900L
+            val startIso = formatEpochSecondsIsoUtc(startSec)
+            val endIso = formatEpochSecondsIsoUtc(endSec)
 
-        val googleToken = runCatching { validWorkspaceToken(OAuthProvider.Google) }.getOrNull()
-        val fromGoogle = if (!googleToken.isNullOrBlank()) {
-            runCatching { googleCalendarClient.findMatchingEvent(googleToken, startIso, endIso) }.getOrNull()
-        } else {
-            null
-        }
-        val fromOutlook = if (fromGoogle == null) {
-            val msToken = runCatching { validWorkspaceToken(OAuthProvider.Microsoft) }.getOrNull()
-            if (!msToken.isNullOrBlank()) {
-                runCatching { outlookCalendarClient.findMatchingEvent(msToken, startIso, endIso) }.getOrNull()
+            val googleToken = runCatching { validWorkspaceToken(OAuthProvider.Google) }.getOrNull()
+            val fromGoogle = if (!googleToken.isNullOrBlank()) {
+                runCatching { googleCalendarClient.findMatchingEvent(googleToken, startIso, endIso) }.getOrNull()
             } else {
                 null
             }
-        } else {
-            null
+            val fromOutlook = if (fromGoogle == null) {
+                val msToken = runCatching { validWorkspaceToken(OAuthProvider.Microsoft) }.getOrNull()
+                if (!msToken.isNullOrBlank()) {
+                    runCatching { outlookCalendarClient.findMatchingEvent(msToken, startIso, endIso) }.getOrNull()
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            fromGoogle ?: fromOutlook ?: googleCalendarClient.enrichOrFallback(
+                accessToken = null,
+                nowEpochMs = rec.started_at * 1000L,
+                startIsoUtc = startIso,
+                endIsoUtc = endIso,
+                localProvider = calendarProvider,
+            )
         }
-        val matched = fromGoogle ?: fromOutlook ?: googleCalendarClient.enrichOrFallback(
-            accessToken = null,
-            nowEpochMs = rec.started_at * 1000L,
-            startIsoUtc = startIso,
-            endIsoUtc = endIso,
-            localProvider = calendarProvider,
-        )
-        if (matched != null && matched.title.isNotBlank()) {
-            repository.updateRecordingTitle(recordingId, matched.title)
-        }
-        matched
     }
 
     /** Exports a recording's notes to the user's first OneNote section. */
     suspend fun exportToOneNote(recordingId: String): Result<String> = runCatching {
-        val rec = repository.getRecording(recordingId) ?: error("Recording not found")
-        val token = validWorkspaceToken(OAuthProvider.Microsoft)
-        val sections = oneNoteExporter.listSections(token)
-        val firstSection = sections.firstOrNull() ?: error("No OneNote sections found")
-        val md = rec.summary_markdown?.takeIf { it.isNotBlank() }
-            ?: rec.transcript?.takeIf { it.isNotBlank() }
-            ?: rec.title
-        oneNoteExporter.createPage(token, firstSection.id, rec.title, md)
+        wipeGate.guard {
+            val rec = repository.getRecording(recordingId) ?: error("Recording not found")
+            val token = validWorkspaceToken(OAuthProvider.Microsoft)
+            val sections = oneNoteExporter.listSections(token)
+            val firstSection = sections.firstOrNull() ?: error("No OneNote sections found")
+            val md = rec.summary_markdown?.takeIf { it.isNotBlank() }
+                ?: rec.transcript?.takeIf { it.isNotBlank() }
+                ?: rec.title
+            oneNoteExporter.createPage(token, firstSection.id, rec.title, md)
+        } ?: error("Unavailable while wiping data")
     }
 
     @OptIn(kotlin.time.ExperimentalTime::class)
@@ -803,13 +809,26 @@ class AppContainer(
                     settingsRepository.resetAiSkills()
                     true
                 }
+                step("chatgpt") {
+                    dev.velum.ai.ChatGptOAuthClient.invalidateSession()
+                    val previous = runCatching { chatGptOAuthStore.signOut() }.getOrNull()
+                    chatGptOAuthStore.clearAll()
+                    settingsViewModel.clearInMemorySession()
+                    if (previous != null) {
+                        runCatching { dev.velum.ai.ChatGptOAuthClient.revokeToken(destinationHttp, previous) }
+                    }
+                    true
+                }
+                step("p2p sync") {
+                    dev.velum.core.sync.PairedPeerStore(secureStore).clearAll()
+                    true
+                }
                 step("webhook") { webhookSettings.clear(); true }
                 step("slack") { slackSettings.clear(); true }
                 step("notion") { notionSettings.clear(); true }
                 step("integrations") {
                     integrationAuth.clearTokens()
-                    multiProviderOAuth.clearTokens(OAuthProvider.Google)
-                    multiProviderOAuth.clearTokens(OAuthProvider.Microsoft)
+                    multiProviderOAuth.clearAll()
                     true
                 }
                 // Last: every step above that deletes rows has run, and VACUUM rewrites the file without them.

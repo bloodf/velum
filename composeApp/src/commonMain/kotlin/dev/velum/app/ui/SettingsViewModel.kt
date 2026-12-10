@@ -150,9 +150,10 @@ class SettingsViewModel(
                 clearMessage()
                 onSaved(profileId)
                 val hasKeyNow = trimmedKey.isNotEmpty() ||
-                    !settingsRepository.getProfileApiKey(profileId).isNullOrBlank()
+                    !settingsRepository.getProfileApiKey(profileId).isNullOrBlank() ||
+                    AiBaseUrl.isLoopback(normalizedUrl)
                 if (autoActivateAndFetch && hasKeyNow) {
-                    refreshModels(profileId)
+                    refreshModels(profileId, autoBindPreferred = true)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -232,9 +233,14 @@ class SettingsViewModel(
         }
     }
 
+    fun clearInMemorySession() {
+        _chatGptSession.value = null
+    }
+
     fun signOutChatGpt() {
         val store = chatGptOAuthStore ?: return
         viewModelScope.launch {
+            ChatGptOAuthClient.invalidateSession()
             val previous = runCatching { store.signOut() }.getOrNull()
             _chatGptSession.value = null
             if (previous != null && oauthHttpClient != null) {
@@ -257,7 +263,7 @@ class SettingsViewModel(
         _chatGptSession.value = null
     }
 
-    fun refreshModels(profileId: String? = null) {
+    fun refreshModels(profileId: String? = null, autoBindPreferred: Boolean = false) {
         viewModelScope.launch {
             _ui.value = SettingsUiState(refreshing = true)
             try {
@@ -279,13 +285,31 @@ class SettingsViewModel(
                         ?: throw MissingApiKeyException("ChatGPT OAuth HTTP client unavailable.")
                     ChatGptOAuthClient.getValidAccessToken(http, store)
                 } else {
-                    settingsRepository.getProfileApiKey(profile.id)?.takeIf { it.isNotBlank() }
-                        ?: throw MissingApiKeyException(
+                    val savedKey = settingsRepository.getProfileApiKey(profile.id)?.takeIf { it.isNotBlank() }
+                    when {
+                        savedKey != null -> savedKey
+                        AiBaseUrl.isLoopback(profile.baseUrl) -> ""
+                        else -> throw MissingApiKeyException(
                             "API key required to refresh models. Add your OpenAI-compatible key first.",
                         )
+                    }
                 }
                 val models = aiClient.listModels(profile.baseUrl, key, profile.protocol)
                 settingsRepository.setProfileModels(profile.id, models)
+                if (autoBindPreferred && models.isNotEmpty()) {
+                    val preferred = pickBestChatModel(models, profile.protocol)
+                    if (preferred != null) {
+                        listOf(
+                            AiApiTask.Summary,
+                            AiApiTask.Ask,
+                            AiApiTask.AutoTitle,
+                            AiApiTask.Translation,
+                            AiApiTask.AutoFlow,
+                        ).forEach { task ->
+                            settingsRepository.setTaskBinding(task, TaskModelBinding(profile.id, preferred))
+                        }
+                    }
+                }
                 _ui.value = SettingsUiState(
                     refreshing = false,
                     message = "loaded:${models.size}",
@@ -323,5 +347,22 @@ class SettingsViewModel(
 
     fun clearMessage() {
         _ui.value = _ui.value.copy(message = null, error = null, errorStatus = null)
+    }
+
+    private fun pickBestChatModel(
+        models: List<dev.velum.core.model.AiModelInfo>,
+        protocol: ApiProtocolMode,
+    ): String? {
+        val ids = models.map { it.id }
+        val preferredOrder = when (protocol) {
+            ApiProtocolMode.AnthropicCompatible -> listOf("claude-sonnet-4-5", "claude-sonnet-4", "claude-3-7-sonnet", "claude-3-5-sonnet", "claude-3-5-haiku")
+            ApiProtocolMode.ChatGptOAuth -> listOf("gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4o-mini")
+            ApiProtocolMode.OpenAiCompatible -> listOf("gemini-2.5-flash", "gemini-2.5-pro", "gpt-5-mini", "gpt-4.1-mini", "gpt-4o-mini", "gpt-4o")
+        }
+        for (candidate in preferredOrder) {
+            ids.firstOrNull { it.equals(candidate, ignoreCase = true) || it.startsWith("$candidate-", ignoreCase = true) }
+                ?.let { return it }
+        }
+        return ids.firstOrNull()
     }
 }

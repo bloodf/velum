@@ -14,18 +14,14 @@ enum class OAuthProvider(
         defaultScopes = listOf(
             "https://www.googleapis.com/auth/calendar.readonly",
             "https://www.googleapis.com/auth/drive.file",
-            "https://www.googleapis.com/auth/documents",
             "https://www.googleapis.com/auth/gmail.compose",
         ),
     ),
     Microsoft(
         id = "microsoft",
         defaultScopes = listOf(
-            "Calendars.ReadWrite",
-            "Files.ReadWrite",
+            "Calendars.Read",
             "Notes.Create",
-            "ChatMessage.Send",
-            "ChannelMessage.Send",
             "offline_access",
         ),
     );
@@ -69,7 +65,7 @@ data class OAuthPkceChallenge(
     fun parseAndVerifyCallbackCode(callbackUri: String, expectedRedirectUri: String): String? {
         val trimmed = callbackUri.trim()
         val expected = expectedRedirectUri.trim()
-        if (expected.isEmpty() || !trimmed.startsWith(expected)) return null
+        if (expected.isEmpty() || trimmed.substringBefore('?').substringBefore('#') != expected) return null
         val query = trimmed.substringAfter('?', "").substringBefore('#')
         if (query.isEmpty()) return null
         val params = query.split('&').mapNotNull { pair ->
@@ -196,6 +192,14 @@ class MultiProviderOAuthStore(
     suspend fun clearTokens(provider: OAuthProvider) {
         listOf("access_token", "refresh_token", "expires_at", "scope").forEach {
             store.remove(key(provider, it))
+        }
+    }
+
+    /** Clears all stored OAuth tokens and user-supplied client ID overrides across all providers. */
+    suspend fun clearAll() {
+        OAuthProvider.entries.forEach { provider ->
+            clearTokens(provider)
+            store.remove(key(provider, "client_id"))
         }
     }
 

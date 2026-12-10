@@ -9,6 +9,8 @@ import dev.velum.core.sync.TcpSyncServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+actual fun isLanP2pSyncSupported(): Boolean = true
+
 internal actual suspend fun syncPeerOverLan(
     host: String,
     port: Int,

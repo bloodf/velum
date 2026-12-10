@@ -177,7 +177,60 @@ fun AiProcessingScreen(
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
+            val isPt = strings.localeTag.startsWith("pt", ignoreCase = true)
             Spacer(Modifier.height(8.dp))
+            // 1-Tap Automagic Mode Presets
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val isAuto = settings.transcriptionMode == ComputeMode.Local &&
+                    settings.summaryMode == (if (cloudReady) ComputeMode.Api else ComputeMode.Local)
+                val isPrivate = settings.transcriptionMode == ComputeMode.Local && settings.summaryMode == ComputeMode.Local
+                val isCloudFast = settings.summaryMode == ComputeMode.Api
+                ModeChip(
+                    label = if (isPt) "Auto" else "Auto",
+                    selected = isAuto,
+                    onClick = {
+                        container.settingsViewModel.runStorageAction {
+                            container.settingsRepository.setTranscriptionMode(ComputeMode.Local)
+                            container.settingsRepository.setSummaryMode(if (cloudReady) ComputeMode.Api else ComputeMode.Local)
+                            container.settingsRepository.setAsrSizeTier("auto")
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                ModeChip(
+                    label = if (isPt) "100% Local" else "100% Local",
+                    selected = isPrivate,
+                    onClick = {
+                        selectLocal(AiTask.Summary) {
+                            container.settingsViewModel.runStorageAction {
+                                container.settingsRepository.setTranscriptionMode(ComputeMode.Local)
+                                container.settingsRepository.setSummaryMode(ComputeMode.Local)
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                ModeChip(
+                    label = if (isPt) "Nuvem" else "Cloud",
+                    selected = isCloudFast && !isAuto,
+                    onClick = {
+                        if (!cloudReady) {
+                            onApiSettings()
+                        } else {
+                            container.settingsViewModel.runStorageAction {
+                                container.settingsRepository.setSummaryMode(ComputeMode.Api)
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             AiPipelineOverviewCard(
                 transcriptionReady = settings.transcriptionMode == ComputeMode.Api && cloudReady ||
                     (settings.transcriptionMode == ComputeMode.Local && missingLocal.none { it.task == AiTask.Transcription }),

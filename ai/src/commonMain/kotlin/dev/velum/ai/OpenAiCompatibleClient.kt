@@ -47,9 +47,11 @@ class OpenAiCompatibleClient(
         }
         val response = httpClient.get(url) {
             when (protocol) {
-                ApiProtocolMode.OpenAiCompatible, ApiProtocolMode.ChatGptOAuth -> bearerAuth(apiKey)
+                ApiProtocolMode.OpenAiCompatible, ApiProtocolMode.ChatGptOAuth -> {
+                    if (apiKey.isNotBlank()) bearerAuth(apiKey)
+                }
                 ApiProtocolMode.AnthropicCompatible -> {
-                    header("x-api-key", apiKey)
+                    if (apiKey.isNotBlank()) header("x-api-key", apiKey)
                     header("anthropic-version", ANTHROPIC_API_VERSION)
                 }
             }
@@ -87,7 +89,7 @@ class OpenAiCompatibleClient(
     ): TranscriptionResult {
         val url = joinUrl(baseUrl, "audio/transcriptions")
         val response = httpClient.post(url) {
-            bearerAuth(apiKey)
+            if (apiKey.isNotBlank()) bearerAuth(apiKey)
             setBody(
                 MultiPartFormDataContent(
                     formData {
@@ -138,7 +140,7 @@ class OpenAiCompatibleClient(
         }
         val url = joinUrl(baseUrl, "chat/completions")
         suspend fun post(temperature: Double?): HttpResponse = httpClient.post(url) {
-            bearerAuth(apiKey)
+            if (apiKey.isNotBlank()) bearerAuth(apiKey)
             contentType(ContentType.Application.Json)
             setBody(
                 ChatCompletionRequest(
@@ -181,7 +183,7 @@ class OpenAiCompatibleClient(
         val nonSystem = messages.filter { it.role != "system" }
             .ifEmpty { listOf(ChatMessage(role = "user", content = "")) }
         suspend fun post(temp: Double?): HttpResponse = httpClient.post(url) {
-            header("x-api-key", apiKey)
+            if (apiKey.isNotBlank()) header("x-api-key", apiKey)
             header("anthropic-version", ANTHROPIC_API_VERSION)
             contentType(ContentType.Application.Json)
             setBody(

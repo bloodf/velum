@@ -10,8 +10,22 @@ cd "$ROOT_DIR"
 echo "==> 1/3 Building native macOS helper (ScreenCaptureKit + CoreAudio + Keychain + EventKit)"
 ./gradlew :composeApp:buildMacosHelper
 
-echo "==> 2/3 Packaging macOS DMG via Compose Desktop"
+HELPER_BIN="composeApp/build/macos-helper/VelumMacosHelper"
+if [[ -n "${APPLE_SIGNING_IDENTITY:-}" && -f "$HELPER_BIN" ]]; then
+  echo "==> Signing embedded macOS helper with Apple Developer ID"
+  codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$HELPER_BIN"
+  codesign --verify --strict --verbose=2 "$HELPER_BIN"
+fi
+
+echo "==> 2/3 Packaging macOS app + DMG via Compose Desktop"
 ./gradlew :composeApp:packageReleaseDmg
+
+APP_PATH="$(find composeApp/build/compose/binaries/main-release/app -maxdepth 1 -name '*.app' | head -n 1 || true)"
+if [[ -n "${APPLE_SIGNING_IDENTITY:-}" && -n "${APP_PATH:-}" && -d "$APP_PATH" ]]; then
+  echo "==> Signing nested .app bundle with Apple Developer ID"
+  codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP_PATH"
+  codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+fi
 
 DMG_PATH="$(find composeApp/build/compose/binaries/main-release/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
 if [[ -z "${DMG_PATH:-}" || ! -f "$DMG_PATH" ]]; then

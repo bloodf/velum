@@ -54,8 +54,8 @@ object LocalLlmFitPolicy {
         val llms = models.filter { it.kind == LocalModelKind.Llm }
         if (llms.isEmpty()) return null
         val fitting = llms.filter { fits(it, capacity, alreadyInstalled = false) }
-        val pool = fitting.ifEmpty { llms }
-        return pool.maxWithOrNull(
+        if (fitting.isEmpty()) return null
+        return fitting.maxWithOrNull(
             compareBy<LocalModelSpec>(
                 { specs[it.id]?.minRamGb ?: 0 },
                 { if (it.id.endsWith("-gpu")) 1 else 0 },

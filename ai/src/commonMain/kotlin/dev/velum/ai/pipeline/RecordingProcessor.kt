@@ -24,6 +24,7 @@ import dev.velum.core.integrations.ChatGptOAuthStore
 import dev.velum.core.model.ProcessingWarning
 import dev.velum.core.model.ComputeMode
 import dev.velum.core.settings.AiApiTask
+import dev.velum.core.settings.AiBaseUrl
 import dev.velum.core.settings.ApiModelOverride
 import dev.velum.core.settings.ApiProtocolMode
 import dev.velum.core.settings.SettingsRepository
@@ -785,7 +786,7 @@ class RecordingProcessor(
             return
         }
         val key = settings.getProfileApiKey(resolved.profileId)
-        if (key.isNullOrBlank()) {
+        if (key.isNullOrBlank() && !AiBaseUrl.isLoopback(resolved.baseUrl)) {
             throw MissingApiKeyException(
                 "API key required for $label. Add your OpenAI-compatible key in Settings → AI provider.",
             )

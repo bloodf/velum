@@ -19,6 +19,7 @@ import dev.velum.ai.engine.Transcriber
 import dev.velum.ai.engine.TranscriptionResult
 import dev.velum.ai.pipeline.SummaryLocalization
 import dev.velum.core.settings.AiApiTask
+import dev.velum.core.settings.AiBaseUrl
 import dev.velum.core.settings.ApiModelOverride
 import dev.velum.core.settings.ApiProtocolMode
 import dev.velum.core.settings.SettingsRepository
@@ -47,8 +48,14 @@ class OpenAiTranscriber(
                 message = "Anthropic-mode endpoints support text summaries and Ask AI only. Switch Transcription to Local or an OpenAI-compatible profile.",
             )
         }
+        if (resolved.protocol == ApiProtocolMode.ChatGptOAuth) {
+            throw AiApiException(
+                status = 400,
+                message = "Sign in with ChatGPT supports summaries and Ask AI only. Switch Transcription to Local or add an OpenAI API key.",
+            )
+        }
         val key = settings.getProfileApiKey(resolved.profileId).orEmpty()
-        if (key.isBlank()) {
+        if (key.isBlank() && !AiBaseUrl.isLoopback(resolved.baseUrl)) {
             throw MissingApiKeyException(
                 "API key required for API transcription. Add your OpenAI-compatible key in Settings → AI provider.",
             )
@@ -185,7 +192,7 @@ class OpenAiLlmEngine(
             }
         } else {
             val key = settings.getProfileApiKey(resolved.profileId).orEmpty()
-            if (key.isBlank()) {
+            if (key.isBlank() && !AiBaseUrl.isLoopback(resolved.baseUrl)) {
                 throw MissingApiKeyException(
                     "API key required for API summaries. Add your OpenAI-compatible key in Settings → AI provider.",
                 )

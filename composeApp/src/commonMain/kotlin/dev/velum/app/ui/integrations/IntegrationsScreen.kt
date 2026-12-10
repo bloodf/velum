@@ -268,29 +268,70 @@ fun IntegrationsScreen(
                 }
             }
 
+            val isPt = strings.localeTag.startsWith("pt", ignoreCase = true)
             Spacer(Modifier.height(12.dp))
-            WorkspaceOAuthCard(
-                container = container,
-                provider = OAuthProvider.Google,
-                icon = VelumBrandIcons.GoogleMark,
-                iconTint = Color(0xFF1A73E8),
-                title = "Google Workspace",
-                body = "Sync meeting titles from Google Calendar, create Gmail drafts (never auto-sends), export notes to Google Docs, and back up to Google Drive.",
-                scopes = listOf("Calendar", "Gmail Drafts", "Docs", "Drive"),
-                clientIdPlaceholder = "1234567890-xxxx.apps.googleusercontent.com",
-            )
+            IntegrationCard(
+                icon = VelumBrandIcons.GmailMark,
+                iconTint = Color(0xFFEA4335),
+                title = if (isPt) "Gmail e E-mail" else "Gmail & Email",
+                body = if (isPt) {
+                    "Envie resumos e acompanhamentos direto no Gmail ou app de e-mail em 1 toque em qualquer gravação — sem configuração."
+                } else {
+                    "Send summaries and follow-ups straight into Gmail or your default mail app in 1 tap from any recording — zero setup."
+                },
+                status = if (isPt) "Pronto automaticamente" else "Ready automatically",
+                statusColor = VelumPositive,
+            ) {}
 
-            Spacer(Modifier.height(12.dp))
-            WorkspaceOAuthCard(
-                container = container,
-                provider = OAuthProvider.Microsoft,
-                icon = VelumBrandIcons.MicrosoftMark,
-                iconTint = Color(0xFF0078D4),
-                title = "Microsoft 365",
-                body = "Sync Outlook Calendar meetings, create follow-up events, and export notes to OneNote & OneDrive.",
-                scopes = listOf("Outlook Calendar", "OneDrive", "OneNote"),
-                clientIdPlaceholder = "00000000-0000-0000-0000-000000000000",
-            )
+            if (WorkspaceOAuthLauncher.isSupported) {
+                val hasBundledCloud = container.integrationConfig.googleWorkspaceReady() ||
+                    container.integrationConfig.microsoft365Ready()
+                var showAdvancedCloud by remember { mutableStateOf(hasBundledCloud) }
+                if (!hasBundledCloud) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlineButton(
+                        text = if (showAdvancedCloud) {
+                            if (isPt) "Ocultar APIs avançadas (Google / Microsoft)" else "Hide advanced cloud APIs"
+                        } else {
+                            if (isPt) "Avançado: APIs Google Workspace e Microsoft 365" else "Advanced: Google Workspace & Microsoft 365 APIs"
+                        },
+                        onClick = { showAdvancedCloud = !showAdvancedCloud },
+                    )
+                }
+                if (showAdvancedCloud) {
+                    Spacer(Modifier.height(12.dp))
+                    WorkspaceOAuthCard(
+                        container = container,
+                        provider = OAuthProvider.Google,
+                        icon = VelumBrandIcons.GoogleMark,
+                        iconTint = Color(0xFF1A73E8),
+                        title = "Google Workspace",
+                        body = if (isPt) {
+                            "Sincronize títulos do Google Agenda, crie rascunhos no Gmail (nunca envia sozinho) e exporte para Google Docs e Drive."
+                        } else {
+                            "Sync meeting titles from Google Calendar, create Gmail drafts (never auto-sends), and export notes to Google Docs & Drive."
+                        },
+                        scopes = if (isPt) listOf("Agenda", "Rascunhos Gmail", "Docs & Drive") else listOf("Calendar", "Gmail Drafts", "Docs & Drive"),
+                        clientIdPlaceholder = "1234567890-xxxx.apps.googleusercontent.com",
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    WorkspaceOAuthCard(
+                        container = container,
+                        provider = OAuthProvider.Microsoft,
+                        icon = VelumBrandIcons.MicrosoftMark,
+                        iconTint = Color(0xFF0078D4),
+                        title = "Microsoft 365",
+                        body = if (isPt) {
+                            "Sincronize reuniões do Outlook Calendar e exporte notas para o OneNote."
+                        } else {
+                            "Sync Outlook Calendar meetings and export notes to OneNote."
+                        },
+                        scopes = if (isPt) listOf("Outlook Calendar", "OneNote") else listOf("Outlook Calendar", "OneNote"),
+                        clientIdPlaceholder = "00000000-0000-0000-0000-000000000000",
+                    )
+                }
+            }
 
             Spacer(Modifier.height(12.dp))
             IntegrationCard(
@@ -686,7 +727,11 @@ private fun WorkspaceOAuthCard(
                     color = VelumInk,
                 )
                 Text(
-                    text = "Paste your native/desktop OAuth 2.0 Client ID (PKCE, no client secret needed). Stored encrypted on this device.",
+                    text = if (strings.localeTag.startsWith("pt", ignoreCase = true)) {
+                        "Cole seu OAuth 2.0 Client ID configurado com redirecionamento loopback http://127.0.0.1. Armazenado criptografado neste aparelho."
+                    } else {
+                        "Paste your OAuth 2.0 Client ID configured for http://127.0.0.1 loopback redirect. Stored encrypted on this device."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = VelumInkSecondary,
                 )

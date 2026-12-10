@@ -200,6 +200,7 @@ fun RecordingDetailScreen(
     var microsoftConnected by remember { mutableStateOf(false) }
     var showGmailDraftDialog by remember { mutableStateOf(false) }
     var gmailRecipient by remember { mutableStateOf("") }
+    var pendingCalendarTitle by remember { mutableStateOf<String?>(null) }
     var workspaceBusy by remember { mutableStateOf(false) }
     // Slack / Notion send note text off the device: each send is confirmed first. Null when no dialog is open.
     var confirmDestination by remember { mutableStateOf<NoteDestination?>(null) }
@@ -247,7 +248,7 @@ fun RecordingDetailScreen(
 
     fun enqueueAfterGate(
         retranscribe: Boolean,
-        templateId: String? = "velum.meeting",
+        templateId: String? = null,
         apiModelOverride: ApiModelOverride? = null,
     ) {
         processError = null
@@ -290,7 +291,7 @@ fun RecordingDetailScreen(
 
     fun launchProcessing(
         retranscribe: Boolean,
-        templateId: String? = "velum.meeting",
+        templateId: String? = null,
         apiModelOverride: ApiModelOverride? = null,
     ) = enqueueAfterGate(retranscribe, templateId, apiModelOverride)
 
@@ -674,12 +675,17 @@ fun RecordingDetailScreen(
                         exportStatus = "Checking calendar…"
                         scope.launch {
                             try {
-                                val res = container.enrichRecordingFromCalendar(recordingId)
-                                exportStatus = res.fold(
+                                val res = container.findMatchingCalendarEvent(recordingId)
+                                res.fold(
                                     onSuccess = { ev ->
-                                        if (ev != null) "Calendar matched: ${ev.title}" else "No matching calendar event found"
+                                        if (ev != null && ev.title.isNotBlank()) {
+                                            pendingCalendarTitle = ev.title
+                                            exportStatus = null
+                                        } else {
+                                            exportStatus = "No matching calendar event found"
+                                        }
                                     },
-                                    onFailure = { err -> err.message ?: "Calendar lookup failed" },
+                                    onFailure = { err -> exportStatus = err.message ?: "Calendar lookup failed" },
                                 )
                             } finally {
                                 workspaceBusy = false
@@ -776,6 +782,28 @@ fun RecordingDetailScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    pendingCalendarTitle?.let { matchedTitle ->
+        AlertDialog(
+            onDismissRequest = { pendingCalendarTitle = null },
+            title = { Text("Use calendar title?") },
+            text = { Text("Rename this recording to \"$matchedTitle\"?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingCalendarTitle = null
+                        scope.launch {
+                            container.repository.updateRecordingTitle(recordingId, matchedTitle)
+                            exportStatus = "Renamed to $matchedTitle"
+                        }
+                    },
+                ) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCalendarTitle = null }) { Text(strings.cancel) }
+            },
+        )
     }
 
     if (showGmailDraftDialog) {

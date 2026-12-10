@@ -10,6 +10,7 @@ import dev.velum.core.integrations.ChatGptOAuthStore
 import dev.velum.core.model.ComputeMode
 import dev.velum.core.search.FtsQuery
 import dev.velum.core.settings.AiApiTask
+import dev.velum.core.settings.AiBaseUrl
 import dev.velum.core.settings.ApiProtocolMode
 import dev.velum.core.settings.SettingsRepository
 import dev.velum.core.skills.AiSkillPromptComposer
@@ -253,7 +254,7 @@ class AskAcrossRecordings(
             return
         }
         val key = settings.getProfileApiKey(resolved.profileId)
-        if (key.isNullOrBlank()) {
+        if (key.isNullOrBlank() && !AiBaseUrl.isLoopback(resolved.baseUrl)) {
             throw MissingApiKeyException(
                 "API key required for Ask across recordings. Add your OpenAI-compatible key in Settings → AI provider.",
             )

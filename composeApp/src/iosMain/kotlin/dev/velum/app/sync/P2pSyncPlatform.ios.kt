@@ -4,6 +4,8 @@ import dev.velum.core.sync.PairedPeerStore
 import dev.velum.core.sync.SyncEngine
 import dev.velum.core.sync.SyncMergeReport
 
+actual fun isLanP2pSyncSupported(): Boolean = false
+
 internal actual suspend fun syncPeerOverLan(
     host: String,
     port: Int,

@@ -460,35 +460,50 @@ fun ApiSettingsScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            SectionLabel(strings.settingsUi.modelsByTask)
+            var showAdvancedRouting by remember { mutableStateOf(false) }
+            val isPt = strings.localeTag.startsWith("pt", ignoreCase = true)
             Text(
                 strings.settingsUi.diarizationApiLocalOnly,
                 color = VelumInkSecondary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            if (settings.cachedModelsByProfile.values.any { it.isNotEmpty() }) {
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = modelQuery,
-                    onValueChange = { modelQuery = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    label = { Text(strings.settingsUi.modelSearchHint) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                )
-            }
-            AiApiTask.entries.forEach { task ->
-                TaskBindingEditor(
-                    task = task,
-                    title = taskLabel(task),
-                    binding = settings.taskBindings[task.name] ?: TaskModelBinding(),
-                    profiles = profiles,
-                    fallbackProfileId = selectedProfile.id,
-                    modelsByProfile = settings.cachedModelsByProfile,
-                    modelQuery = modelQuery,
-                    onBind = viewModel::setTaskBinding,
-                )
+            Spacer(Modifier.height(8.dp))
+            OutlineButton(
+                text = if (showAdvancedRouting) {
+                    if (isPt) "Ocultar roteamento avançado por tarefa" else "Hide per-task model routing"
+                } else {
+                    if (isPt) "Avançado: escolher modelos por tarefa" else "Advanced: models by task"
+                },
+                onClick = { showAdvancedRouting = !showAdvancedRouting },
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            if (showAdvancedRouting) {
+                Spacer(Modifier.height(12.dp))
+                SectionLabel(strings.settingsUi.modelsByTask)
+                if (settings.cachedModelsByProfile.values.any { it.isNotEmpty() }) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = modelQuery,
+                        onValueChange = { modelQuery = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        label = { Text(strings.settingsUi.modelSearchHint) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
+                AiApiTask.entries.forEach { task ->
+                    TaskBindingEditor(
+                        task = task,
+                        title = taskLabel(task),
+                        binding = settings.taskBindings[task.name] ?: TaskModelBinding(),
+                        profiles = profiles,
+                        fallbackProfileId = selectedProfile.id,
+                        modelsByProfile = settings.cachedModelsByProfile,
+                        modelQuery = modelQuery,
+                        onBind = viewModel::setTaskBinding,
+                    )
+                }
             }
             Spacer(Modifier.height(20.dp))
             OutlineActionButton(
@@ -718,13 +733,15 @@ private fun ProviderSetupSheet(
     var protocol by remember(draft) { mutableStateOf(draft.protocol) }
     var apiKey by remember(draft) { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
+    var showEndpointFields by remember(draft) { mutableStateOf(draft.allowCustomProtocol) }
+    val isPt = strings.localeTag.startsWith("pt", ignoreCase = true)
 
     val isNew = draft.existingProfileId == null
     val localEndpoint = isLocalEndpoint(baseUrl)
     val canSave = baseUrl.isNotBlank() && (!isNew || apiKey.isNotBlank() || localEndpoint)
     val saveLabel = when {
-        apiKey.isNotBlank() -> "Save & fetch models"
-        isNew && localEndpoint -> "Save local endpoint"
+        apiKey.isNotBlank() -> if (isPt) "Conectar e buscar modelos" else "Connect & fetch models"
+        isNew && localEndpoint -> if (isPt) "Salvar endpoint local" else "Save local endpoint"
         else -> strings.save
     }
 
@@ -759,23 +776,32 @@ private fun ProviderSetupSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(strings.settingsUi.profileName) },
-                singleLine = true,
-                shape = VelumShapes.Input,
-            )
+            if (showEndpointFields) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(strings.settingsUi.profileName) },
+                    singleLine = true,
+                    shape = VelumShapes.Input,
+                )
 
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(strings.baseUrl) },
-                singleLine = true,
-                shape = VelumShapes.Input,
-            )
+                OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(strings.baseUrl) },
+                    singleLine = true,
+                    shape = VelumShapes.Input,
+                )
+            } else {
+                TextButton(onClick = { showEndpointFields = true }) {
+                    Text(
+                        if (isPt) "Personalizar nome ou URL do endpoint" else "Customize profile name or endpoint URL",
+                        color = VelumInkSecondary,
+                    )
+                }
+            }
 
             if (draft.allowCustomProtocol) {
                 Row(
