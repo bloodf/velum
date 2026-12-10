@@ -73,6 +73,7 @@ import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
 import dev.velum.app.platform.supportsBackdropBlur
+import dev.velum.app.ui.brand.VelumBrandIcons
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.motion.PulsingStatusDot
 import dev.velum.app.ui.theme.VelumAccentSubtle
@@ -344,10 +345,10 @@ fun VelumBottomBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
+                        imageVector = VelumBrandIcons.VelumAi,
                         contentDescription = null,
                         tint = orbIconTint,
-                        modifier = Modifier.size(if (aiSelected) 27.dp else 25.dp),
+                        modifier = Modifier.size(if (aiSelected) 28.dp else 26.dp),
                     )
                 }
             }

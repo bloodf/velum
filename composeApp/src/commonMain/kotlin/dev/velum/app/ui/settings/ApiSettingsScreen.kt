@@ -56,16 +56,20 @@ import dev.velum.app.di.AppContainer
 import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.i18n.countText
 import dev.velum.app.platform.ChatGptOAuthLauncher
+import dev.velum.app.ui.components.AiProviderBrand
 import dev.velum.app.ui.components.BlackButton
+import dev.velum.app.ui.components.BrandedProviderPill
 import dev.velum.app.ui.components.ChatGptSignInButton
 import dev.velum.app.ui.components.ChevronRow
 import dev.velum.app.ui.components.ModePill
 import dev.velum.app.ui.components.OutlineActionButton
 import dev.velum.app.ui.components.OutlineButton
+import dev.velum.app.ui.components.ProviderBrandBadge
 import dev.velum.app.ui.components.ScreenTopBar
 import dev.velum.app.ui.components.SectionLabel
 import dev.velum.app.ui.components.SettingsSkeleton
 import dev.velum.app.ui.components.VelumCard
+import dev.velum.app.ui.components.detectProviderBrand
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.theme.VelumAccentSubtle
 import dev.velum.app.ui.theme.VelumBg
@@ -234,6 +238,7 @@ fun ApiSettingsScreen(
                     ApiProtocolMode.AnthropicCompatible -> "Anthropic API"
                     ApiProtocolMode.OpenAiCompatible -> if (profile.baseUrl.contains("generativelanguage.googleapis.com")) "Gemini API" else "OpenAI API"
                 }
+                val brand = detectProviderBrand(profile.protocol, profile.baseUrl, profile.name)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -247,7 +252,9 @@ fun ApiSettingsScreen(
                         }
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    ProviderBrandBadge(brand = brand)
                     Column(Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -280,19 +287,19 @@ fun ApiSettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ModePill("+ OpenAI", selected = false, onClick = {
+                BrandedProviderPill(AiProviderBrand.OpenAi, "OpenAI", onClick = {
                     viewModel.createProfile(ApiProviderPreset.OpenAi) { id -> selectedProfileId = id }
                 })
-                ModePill("+ Anthropic", selected = false, onClick = {
+                BrandedProviderPill(AiProviderBrand.Anthropic, "Anthropic", onClick = {
                     viewModel.createProfile(ApiProviderPreset.Anthropic) { id -> selectedProfileId = id }
                 })
-                ModePill("+ Gemini", selected = false, onClick = {
+                BrandedProviderPill(AiProviderBrand.Gemini, "Gemini", onClick = {
                     viewModel.createProfile(ApiProviderPreset.Gemini) { id -> selectedProfileId = id }
                 })
-                ModePill("+ Custom OpenAI", selected = false, onClick = {
+                BrandedProviderPill(AiProviderBrand.Custom, "Custom OpenAI", onClick = {
                     viewModel.createProfile(ApiProviderPreset.CustomOpenAi) { id -> selectedProfileId = id }
                 })
-                ModePill("+ Custom Anthropic", selected = false, onClick = {
+                BrandedProviderPill(AiProviderBrand.Custom, "Custom Anthropic", onClick = {
                     viewModel.createProfile(ApiProviderPreset.CustomAnthropic) { id -> selectedProfileId = id }
                 })
             }

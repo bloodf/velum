@@ -77,6 +77,7 @@ import dev.velum.app.platform.HapticKind
 import dev.velum.app.platform.LocalHaptics
 import dev.velum.app.platform.shareText
 import dev.velum.app.platform.syncWatchedFolders
+import dev.velum.app.ui.brand.VelumBrandIcons
 import dev.velum.app.ui.components.DisplayTitle
 import dev.velum.app.ui.components.EmptyState
 import dev.velum.app.ui.components.SearchSheet
@@ -264,7 +265,7 @@ fun FilesScreen(
                 HeaderIcon(Icons.Outlined.Refresh, strings.ux.refreshLibrary) { refreshLibrary() }
                 HeaderIcon(Icons.Outlined.TravelExplore, strings.search) { showSearch = true }
                 if (onAskAcross != null) {
-                    HeaderIcon(Icons.Outlined.AutoAwesome, strings.ux.askAcrossShort, onAskAcross)
+                    HeaderIcon(VelumBrandIcons.VelumAi, strings.ux.askAcrossShort, onAskAcross)
                 }
                 if (libraryFilter == LibraryFilter.Trash && trashed.isNotEmpty()) {
                     HeaderIcon(Icons.Outlined.DeleteSweep, strings.ux.emptyTrash) {

@@ -105,6 +105,7 @@ import dev.velum.app.platform.canExportPdf
 import dev.velum.app.platform.recordingsDirectoryPath
 import dev.velum.app.platform.sharePdf
 import dev.velum.app.platform.shareText
+import dev.velum.app.ui.brand.VelumBrandIcons
 import dev.velum.app.ui.components.AiGlowFooter
 import dev.velum.app.ui.components.BlackButton
 import dev.velum.app.ui.components.ChevronRow
@@ -2144,7 +2145,7 @@ private fun PlayerBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Outlined.AutoAwesome,
+                    imageVector = VelumBrandIcons.VelumAi,
                     contentDescription = strings.askAi,
                     tint = tint,
                     modifier = Modifier.size(22.dp),

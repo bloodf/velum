@@ -56,9 +56,13 @@ import dev.velum.ai.pipeline.AskAcrossRecordings
 import dev.velum.app.di.AppContainer
 import dev.velum.app.i18n.LocalStrings
 import dev.velum.app.platform.ChatGptOAuthLauncher
+import dev.velum.app.ui.brand.VelumBrandIcons
+import dev.velum.app.ui.components.AiProviderBrand
 import dev.velum.app.ui.components.ChatGptSignInButton
 import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.VelumCard
+import dev.velum.app.ui.components.detectProviderBrand
+import dev.velum.app.ui.components.providerBrandIcon
 import dev.velum.app.ui.markdown.MarkdownPreview
 import dev.velum.app.ui.motion.Motion
 import dev.velum.app.ui.motion.PulsingDots
@@ -117,6 +121,15 @@ fun AskAcrossScreen(
         else -> "Set up AI"
     }
 
+    val providerPillIcon = when {
+        chatGptSession?.isSignedIn == true && activeProfile?.protocol == ApiProtocolMode.ChatGptOAuth ->
+            providerBrandIcon(AiProviderBrand.OpenAi)
+        settings.summaryMode == ComputeMode.Api && settings.hasApiKey && activeProfile != null ->
+            providerBrandIcon(detectProviderBrand(activeProfile.protocol, activeProfile.baseUrl, activeProfile.name))
+        readyLocalLlm != null -> providerBrandIcon(AiProviderBrand.Local)
+        else -> VelumBrandIcons.VelumAi
+    }
+
     var question by remember { mutableStateOf(initialQuestion) }
     var lastAsked by remember { mutableStateOf<String?>(if (previewAnswer != null) initialQuestion else null) }
     var busy by remember { mutableStateOf(false) }
@@ -166,10 +179,10 @@ fun AskAcrossScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Outlined.AutoAwesome,
+                    imageVector = VelumBrandIcons.VelumAi,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Column(Modifier.weight(1f)) {
@@ -182,7 +195,7 @@ fun AskAcrossScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
-                Box(
+                Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(VelumAccentSubtle)
@@ -195,7 +208,15 @@ fun AskAcrossScreen(
                             }
                         }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Icon(
+                        imageVector = providerPillIcon,
+                        contentDescription = null,
+                        tint = VelumInk,
+                        modifier = Modifier.size(13.dp),
+                    )
                     Text(
                         text = providerPillLabel,
                         style = velumType().monoMeta,
