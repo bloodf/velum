@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +61,7 @@ import dev.velum.app.ui.theme.VelumDivider
 import dev.velum.app.ui.theme.VelumInk
 import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumSurface
+import dev.velum.app.ui.theme.velumType
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
@@ -150,8 +152,7 @@ fun ModelManagerScreen(
         Text(
             strings.modelManagerHint,
             color = VelumInkSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
         LazyColumn(
@@ -222,17 +223,16 @@ private fun ModelCard(
     ) {
         Text(
             state.spec.displayName,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.titleMedium,
             color = VelumInk,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            kindLabel(state.spec.kind, strings),
+            kindLabel(state.spec.kind, strings).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
             color = VelumInkSecondary,
-            fontSize = 12.sp,
         )
         if (badges.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
@@ -247,21 +247,20 @@ private fun ModelCard(
                             .background(VelumAccentSubtle)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
-                        Text(tag, color = VelumInk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(tag, color = VelumInk, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp))
                     }
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(copy.blurb, color = VelumInk, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(copy.blurb, color = VelumInk, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(6.dp))
         Text(
             "${strings.approxSize}: ${formatBytes(state.spec.approxBytes)}",
-            color = VelumInkSecondary,
-            fontSize = 12.sp,
+            style = velumType().monoMeta,
         )
         if (copy.languages.isNotBlank()) {
-            Text(copy.languages, color = VelumInkSecondary, fontSize = 12.sp)
+            Text(copy.languages, color = VelumInkSecondary, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(8.dp))
         AnimatedContent(targetState = statusLabel, label = "modelStatus") { label ->
@@ -272,13 +271,13 @@ private fun ModelCard(
                 if (state.status == LocalModelStatus.Downloading) {
                     PulsingStatusDot(color = VelumInk, size = 7.dp)
                 }
-                Text(label, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = VelumInk)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = VelumInk)
             }
         }
         state.error?.takeIf { !queued }?.let { raw ->
             val err = modelErrorText(raw, strings)
             Spacer(Modifier.height(4.dp))
-            Text(err, color = VelumInkSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+            Text(err, color = VelumInkSecondary, style = MaterialTheme.typography.bodySmall)
         }
         if (state.status == LocalModelStatus.Downloading) {
             val animatedProgress by animateFloatAsState(
@@ -294,8 +293,7 @@ private fun ModelCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 "${(state.progress * 100).toInt().coerceIn(0, 99)}%",
-                color = VelumInkSecondary,
-                fontSize = 12.sp,
+                style = velumType().monoMeta,
             )
         }
         Spacer(Modifier.height(12.dp))

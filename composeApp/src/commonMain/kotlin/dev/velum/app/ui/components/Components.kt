@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -107,7 +108,11 @@ fun BlackButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Text(
+            text = text,
+            color = label,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -171,10 +176,9 @@ fun OutlineButton(
             Spacer(Modifier.width(8.dp))
         }
         Text(
-            text,
+            text = text,
             color = if (enabled) VelumInk else VelumInkSecondary,
-            fontWeight = FontWeight.Medium,
-            fontSize = 15.sp,
+            style = MaterialTheme.typography.labelLarge,
         )
     }
 }
@@ -236,8 +240,9 @@ fun ModePill(
         Text(
             text = label,
             color = fg,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -283,9 +288,18 @@ fun ChevronRow(
                 Icon(icon, null, tint = VelumInk, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(14.dp))
             }
-            Text(title, color = titleColor, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(
+                text = title,
+                color = titleColor,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                modifier = Modifier.weight(1f),
+            )
             if (value != null) {
-                Text(value, color = valueColor, fontSize = 15.sp)
+                Text(
+                    text = value,
+                    color = valueColor,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 Spacer(Modifier.width(6.dp))
             }
             Icon(
@@ -321,10 +335,18 @@ fun ToggleRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(title, color = VelumInk, fontSize = 16.sp)
+                Text(
+                    text = title,
+                    color = VelumInk,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                )
                 if (description != null) {
                     Spacer(Modifier.height(4.dp))
-                    Text(description, color = VelumInkSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(
+                        text = description,
+                        color = VelumInkSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
             Switch(
@@ -361,12 +383,7 @@ fun DisplayTitle(
     ) {
         Text(
             text = text,
-            style = TextStyle(
-                fontWeight = FontWeight.Thin,
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
-                color = VelumInk,
-            ),
+            style = MaterialTheme.typography.displayMedium.copy(color = VelumInk),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),

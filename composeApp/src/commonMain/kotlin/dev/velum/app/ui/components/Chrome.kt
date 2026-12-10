@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,10 +112,9 @@ fun ScreenTopBar(
             else -> Spacer(Modifier.width(48.dp))
         }
         Text(
-            title,
+            text = title,
             color = VelumInk,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp,
+            style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
@@ -129,10 +129,8 @@ fun SectionLabel(text: String) {
     Text(
         text = text.uppercase(),
         color = VelumInkSecondary,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
+        style = MaterialTheme.typography.labelSmall,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        letterSpacing = 0.6.sp,
     )
 }
 
@@ -145,7 +143,7 @@ fun SuggestionChip(text: String, onClick: () -> Unit) {
             .pressableScale(haptic = false, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Text(text, color = VelumInk, fontSize = 13.sp)
+        Text(text, color = VelumInk, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -168,7 +166,7 @@ fun OutlineActionButton(
             .pressableScale(haptic = true, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = tint, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        Text(text, color = tint, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -199,8 +197,8 @@ fun MetaRow(label: String, value: String) {
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = VelumInkSecondary, fontSize = 14.sp)
-        Text(value, color = VelumInk, fontSize = 14.sp)
+        Text(label, color = VelumInkSecondary, style = MaterialTheme.typography.bodyMedium)
+        Text(value, color = VelumInk, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -230,13 +228,12 @@ fun EmptyState(
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, color = VelumInk, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+        Text(title, color = VelumInk, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
         Text(
             subtitle,
             color = VelumInkSecondary,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
+            style = MaterialTheme.typography.bodyMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
@@ -255,6 +252,6 @@ fun SmallEditPill(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Text(text, color = VelumOnBlack, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = VelumOnBlack, style = MaterialTheme.typography.labelSmall)
     }
 }

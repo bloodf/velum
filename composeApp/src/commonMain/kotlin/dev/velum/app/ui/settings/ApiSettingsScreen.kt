@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +65,7 @@ import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnBlack
 import dev.velum.app.ui.theme.VelumOnWarningContainer
 import dev.velum.app.ui.theme.VelumSurface
+import dev.velum.app.ui.theme.velumType
 import dev.velum.core.model.AiModelInfo
 import dev.velum.core.settings.AiApiTask
 import dev.velum.core.settings.ApiEndpointProfile
@@ -155,8 +157,7 @@ fun ApiSettingsScreen(
             Text(
                 strings.settingsUi.apiHint,
                 color = VelumInkSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
             Spacer(Modifier.height(16.dp))
@@ -188,17 +189,21 @@ fun ApiSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(profile.name, fontWeight = FontWeight.Medium, color = VelumInk, fontSize = 14.sp)
+                            Text(profile.name, style = MaterialTheme.typography.titleMedium, color = VelumInk)
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(VelumAccentSubtle)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             ) {
-                                Text(protocolBadge, color = VelumInkSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    protocolBadge,
+                                    color = VelumInkSecondary,
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp),
+                                )
                             }
                         }
-                        Text(profile.baseUrl, color = VelumInkSecondary, fontSize = 12.sp)
+                        Text(profile.baseUrl, style = velumType().monoMeta)
                     }
                     if (selected) {
                         Icon(Icons.Outlined.Check, contentDescription = null, tint = VelumInk, modifier = Modifier.size(18.dp))
@@ -348,7 +353,7 @@ fun ApiSettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(strings.refreshModels, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = VelumInk)
+                Text(strings.refreshModels, style = MaterialTheme.typography.titleMedium, color = VelumInk)
                 Box(
                     Modifier
                         .size(44.dp)
@@ -378,8 +383,7 @@ fun ApiSettingsScreen(
                     Text(
                         mapped,
                         color = VelumOnWarningContainer,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(20.dp, 8.dp),
                     )
                 }
@@ -389,7 +393,7 @@ fun ApiSettingsScreen(
             Text(
                 strings.settingsUi.diarizationApiLocalOnly,
                 color = VelumInkSecondary,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             if (settings.cachedModelsByProfile.values.any { it.isNotEmpty() }) {
@@ -439,8 +443,7 @@ internal fun TaskBindingEditor(
     Spacer(Modifier.height(12.dp))
     Text(
         title,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
+        style = MaterialTheme.typography.titleSmall,
         color = VelumInk,
         modifier = Modifier.padding(horizontal = 20.dp),
     )
@@ -517,8 +520,8 @@ internal fun TaskModelPicker(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(model.id, fontWeight = FontWeight.Medium, color = VelumInk, fontSize = 14.sp)
-                    model.ownedBy?.let { Text(it, color = VelumInkSecondary, fontSize = 12.sp) }
+                    Text(model.id, style = velumType().monoLabel, color = VelumInk)
+                    model.ownedBy?.let { Text(it, color = VelumInkSecondary, style = MaterialTheme.typography.bodySmall) }
                 }
                 Box(
                     Modifier

@@ -110,3 +110,7 @@ website/artifacts/
 website/playwright-report/
 website/*.tsbuildinfo
 website/dist-ssr/
+
+# Impeccable local consent & installed skill bundle
+.impeccable/config.local.json
+.gemini/skills/

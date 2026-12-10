@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,8 +32,15 @@ import androidx.compose.ui.unit.dp
 import dev.velum.app.di.AppContainer
 import dev.velum.app.export.copyToClipboard
 import dev.velum.app.sync.P2pSyncStatus
+import dev.velum.app.ui.components.BlackButton
+import dev.velum.app.ui.components.OutlineButton
 import dev.velum.app.ui.components.ScreenTopBar
-import dev.velum.app.ui.theme.VelumSurface
+import dev.velum.app.ui.components.SectionLabel
+import dev.velum.app.ui.components.VelumCard
+import dev.velum.app.ui.theme.VelumBg
+import dev.velum.app.ui.theme.VelumInk
+import dev.velum.app.ui.theme.VelumInkSecondary
+import dev.velum.app.ui.theme.velumType
 import kotlinx.coroutines.launch
 
 /**
@@ -61,7 +65,7 @@ fun P2pSyncSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(VelumSurface),
+            .background(VelumBg),
     ) {
         ScreenTopBar("Device Sync (P2P)", onBack = onBack)
         Column(
@@ -69,25 +73,32 @@ fun P2pSyncSettingsScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Direct end-to-end encrypted sync between your devices. No Velum server or account.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
-            Text(
-                text = buildString {
-                    append("This device: ${state.localDisplayName} (${state.localNodeId.ifBlank { "..." }})")
-                    state.listeningPort?.let { if (it > 0) append(" · LAN port $it") }
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
+            VelumCard {
+                Text(
+                    text = "Direct end-to-end encrypted sync between your devices. No Velum server or account.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VelumInkSecondary,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = buildString {
+                        append("${state.localDisplayName} · ${state.localNodeId.ifBlank { "..." }}")
+                        state.listeningPort?.let { if (it > 0) append(" · LAN :$it") }
+                    },
+                    style = velumType().monoMeta,
+                )
+            }
 
             when (val st = state.status) {
                 is P2pSyncStatus.Idle -> Unit
-                is P2pSyncStatus.Connecting -> Text("Connecting to ${st.peerName}...", style = MaterialTheme.typography.bodyMedium)
+                is P2pSyncStatus.Connecting -> Text(
+                    "Connecting to ${st.peerName}...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VelumInk,
+                )
                 is P2pSyncStatus.Synced -> Text(
                     "Synced with ${st.peerName} (${st.appliedEntities} updated)",
                     style = MaterialTheme.typography.bodyMedium,
@@ -99,52 +110,62 @@ fun P2pSyncSettingsScreen(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            feedback?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-
-            HorizontalDivider()
-
-            Text("Pair a device", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { scope.launch { container.p2pSync.generatePairingTicket() } }) {
-                Text("Generate pairing code & QR")
+            feedback?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = VelumInkSecondary)
             }
 
-            state.activeTicket?.let { ticket ->
-                val uri = ticket.toUri()
-                QrVisualMatrix(payload = uri, modifier = Modifier.size(160.dp))
-                Text("Passphrase: ${ticket.passphraseWords}", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = {
-                    copyToClipboard(uri)
-                    feedback = "Pairing URI copied to clipboard"
-                }) {
-                    Text("Copy pairing URI")
+            SectionLabel("Pair a device")
+            VelumCard {
+                BlackButton(
+                    text = "Generate pairing code & QR",
+                    onClick = { scope.launch { container.p2pSync.generatePairingTicket() } },
+                )
+
+                state.activeTicket?.let { ticket ->
+                    val uri = ticket.toUri()
+                    Spacer(Modifier.height(12.dp))
+                    QrVisualMatrix(payload = uri, modifier = Modifier.size(160.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Passphrase: ${ticket.passphraseWords}",
+                        style = velumType().monoLabel,
+                        color = VelumInk,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlineButton(
+                        text = "Copy pairing URI",
+                        onClick = {
+                            copyToClipboard(uri)
+                            feedback = "Pairing URI copied to clipboard"
+                        },
+                    )
                 }
-            }
 
-            OutlinedTextField(
-                value = pairingUriInput,
-                onValueChange = { pairingUriInput = it },
-                label = { Text("Paste pairing URI (velum-pair://v1?...)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-            Button(
-                onClick = {
-                    scope.launch {
-                        val res = container.p2pSync.pairFromUri(pairingUriInput)
-                        if (res.isSuccess) {
-                            pairingUriInput = ""
-                            feedback = "Paired with ${res.getOrNull()?.displayName}"
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pairingUriInput,
+                    onValueChange = { pairingUriInput = it },
+                    label = { Text("Paste pairing URI (velum-pair://v1?...)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(10.dp))
+                BlackButton(
+                    text = "Complete pairing",
+                    onClick = {
+                        scope.launch {
+                            val res = container.p2pSync.pairFromUri(pairingUriInput)
+                            if (res.isSuccess) {
+                                pairingUriInput = ""
+                                feedback = "Paired with ${res.getOrNull()?.displayName}"
+                            }
                         }
-                    }
-                },
-                enabled = pairingUriInput.isNotBlank(),
-            ) {
-                Text("Complete pairing")
+                    },
+                    enabled = pairingUriInput.isNotBlank(),
+                )
             }
 
-            HorizontalDivider()
-
-            Text("Paired devices (${state.peers.count { !it.revoked }})", style = MaterialTheme.typography.titleMedium)
+            SectionLabel("Paired devices (${state.peers.count { !it.revoked }})")
             OutlinedTextField(
                 value = hostPortInput,
                 onValueChange = { hostPortInput = it },
@@ -154,46 +175,53 @@ fun P2pSyncSettingsScreen(
             )
 
             if (state.peers.isEmpty()) {
-                Text("No paired devices yet.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "No paired devices yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VelumInkSecondary,
+                )
             } else {
                 state.peers.forEach { peer ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                    VelumCard {
                         Text(
                             text = if (peer.revoked) "${peer.displayName} (Revoked)" else peer.displayName,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = VelumInk,
                         )
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = buildString {
                                 append("ID: ${peer.peerId}")
                                 peer.lastAddress?.let { append(" · $it") }
                                 peer.lastSyncMs?.let { append(" · Last sync: $it") }
                             },
-                            style = MaterialTheme.typography.bodySmall,
+                            style = velumType().monoMeta,
                         )
                         if (!peer.revoked) {
+                            Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
-                                    scope.launch {
-                                        container.p2pSync.syncWithPeer(peer.peerId, hostPortInput)
-                                    }
-                                }) {
-                                    Text("Sync now")
-                                }
-                                OutlinedButton(onClick = {
-                                    scope.launch {
-                                        container.p2pSync.revokePeer(peer.peerId)
-                                        feedback = "Revoked ${peer.displayName}"
-                                    }
-                                }) {
-                                    Text("Revoke")
-                                }
+                                BlackButton(
+                                    text = "Sync now",
+                                    onClick = {
+                                        scope.launch {
+                                            container.p2pSync.syncWithPeer(peer.peerId, hostPortInput)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlineButton(
+                                    text = "Revoke",
+                                    onClick = {
+                                        scope.launch {
+                                            container.p2pSync.revokePeer(peer.peerId)
+                                            feedback = "Revoked ${peer.displayName}"
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
-                    HorizontalDivider()
                 }
             }
             Spacer(Modifier.height(24.dp))

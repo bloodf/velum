@@ -39,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,6 +85,7 @@ import dev.velum.app.ui.theme.VelumInkSecondary
 import dev.velum.app.ui.theme.VelumOnWarningContainer
 import dev.velum.app.ui.theme.VelumSurface
 import dev.velum.app.ui.theme.VelumWarningContainer
+import dev.velum.app.ui.theme.velumType
 import dev.velum.core.db.Recording
 import dev.velum.core.search.FtsQuery
 import dev.velum.core.search.RecordingSearch
@@ -609,8 +611,7 @@ private fun RecordingRow(
                 Text(
                     text = titleAnnotated,
                     color = VelumInk,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -620,8 +621,7 @@ private fun RecordingRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "$timeLabel | ${LibraryListLogic.durationLabel(rec.duration_seconds, strings)}",
-                    color = VelumInkSecondary,
-                    fontSize = 13.sp,
+                    style = velumType().monoMeta,
                 )
                 Spacer(Modifier.width(8.dp))
                 Icon(
@@ -635,8 +635,7 @@ private fun RecordingRow(
                     Text(
                         deviceLabel,
                         color = VelumInkSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }
@@ -662,7 +661,7 @@ private fun FilterSortSheet(
 ) {
     val strings = LocalStrings.current
     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Text(strings.filterSort, fontWeight = FontWeight.Thin, fontSize = 28.sp, color = VelumInk)
+        Text(strings.filterSort, style = MaterialTheme.typography.headlineLarge, color = VelumInk)
         Spacer(Modifier.height(16.dp))
         ThinDivider(0)
         FilterLine(strings.allFiles, "$allCount", selectedFilter == LibraryFilter.All) {

@@ -19,6 +19,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import dev.velum.app.resources.Res
+import dev.velum.app.resources.ibm_plex_mono_medium
+import dev.velum.app.resources.ibm_plex_mono_regular
+import dev.velum.app.resources.instrument_serif_regular
+import dev.velum.app.resources.inter_tight_bold
+import dev.velum.app.resources.inter_tight_medium
+import dev.velum.app.resources.inter_tight_regular
+import dev.velum.app.resources.inter_tight_semibold
+import org.jetbrains.compose.resources.Font
 
 data class VelumColors(
     val bg: Color,
@@ -162,52 +171,224 @@ private val darkScheme = darkColorScheme(
     onErrorContainer = DarkVelumColors.onWarningContainer,
 )
 
-private fun typographyFor(c: VelumColors) = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.6).sp,
-        color = c.ink,
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.4).sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+data class VelumFonts(
+    val sans: FontFamily,
+    val mono: FontFamily,
+    val serif: FontFamily,
+)
+
+internal val DefaultVelumFonts = VelumFonts(
+    sans = FontFamily.SansSerif,
+    mono = FontFamily.Monospace,
+    serif = FontFamily.Serif,
+)
+
+@Composable
+fun rememberVelumFonts(): VelumFonts {
+    val sansRegular = Font(Res.font.inter_tight_regular, FontWeight.Normal)
+    val sansMedium = Font(Res.font.inter_tight_medium, FontWeight.Medium)
+    val sansSemiBold = Font(Res.font.inter_tight_semibold, FontWeight.SemiBold)
+    val sansBold = Font(Res.font.inter_tight_bold, FontWeight.Bold)
+    val monoRegular = Font(Res.font.ibm_plex_mono_regular, FontWeight.Normal)
+    val monoMedium = Font(Res.font.ibm_plex_mono_medium, FontWeight.Medium)
+    val serifRegular = Font(Res.font.instrument_serif_regular, FontWeight.Normal)
+    return remember(
+        sansRegular,
+        sansMedium,
+        sansSemiBold,
+        sansBold,
+        monoRegular,
+        monoMedium,
+        serifRegular,
+    ) {
+        VelumFonts(
+            sans = FontFamily(sansRegular, sansMedium, sansSemiBold, sansBold),
+            mono = FontFamily(monoRegular, monoMedium),
+            serif = FontFamily(serifRegular),
+        )
+    }
+}
+
+data class VelumExtraTypography(
+    val monoMeta: TextStyle,
+    val monoLabel: TextStyle,
+    val monoTimer: TextStyle,
+    val editorialQuote: TextStyle,
+)
+
+internal fun extraTypographyFor(
+    c: VelumColors,
+    fonts: VelumFonts = DefaultVelumFonts,
+): VelumExtraTypography = VelumExtraTypography(
+    monoMeta = TextStyle(
+        fontFamily = fonts.mono,
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum",
         color = c.inkSecondary,
     ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+    monoLabel = TextStyle(
+        fontFamily = fonts.mono,
         fontWeight = FontWeight.Medium,
-        fontSize = 15.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum",
+        color = c.ink,
+    ),
+    monoTimer = TextStyle(
+        fontFamily = fonts.mono,
+        fontWeight = FontWeight.Medium,
+        fontSize = 24.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
+        fontFeatureSettings = "tnum",
+        color = c.ink,
+    ),
+    editorialQuote = TextStyle(
+        fontFamily = fonts.serif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+        letterSpacing = 0.sp,
+        color = c.ink,
     ),
 )
+
+val LocalVelumType = staticCompositionLocalOf {
+    extraTypographyFor(LightVelumColors, DefaultVelumFonts)
+}
+
+@Composable
+@ReadOnlyComposable
+fun velumType(): VelumExtraTypography = LocalVelumType.current
+
+internal fun typographyFor(
+    c: VelumColors,
+    darkTheme: Boolean,
+    fonts: VelumFonts = DefaultVelumFonts,
+): Typography {
+    // Dark-mode halation compensation: light ink on charcoal benefits from slightly looser
+    // leading (+1sp) and tracking (+0.15sp) on reading prose.
+    val bodyTracking = if (darkTheme) 0.15.sp else 0.sp
+    val bodyLargeLeading = if (darkTheme) 25.sp else 24.sp
+    val bodyMediumLeading = if (darkTheme) 22.sp else 21.sp
+
+    return Typography(
+        displayLarge = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            letterSpacing = (-0.6).sp,
+            color = c.ink,
+        ),
+        displayMedium = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            letterSpacing = (-0.5).sp,
+            color = c.ink,
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            letterSpacing = (-0.4).sp,
+            color = c.ink,
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            letterSpacing = (-0.3).sp,
+            color = c.ink,
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            letterSpacing = (-0.2).sp,
+            color = c.ink,
+        ),
+        titleLarge = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
+            letterSpacing = (-0.2).sp,
+            color = c.ink,
+        ),
+        titleMedium = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            letterSpacing = (-0.1).sp,
+            color = c.ink,
+        ),
+        titleSmall = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.sp,
+            color = c.ink,
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.Normal,
+            fontSize = 16.sp,
+            lineHeight = bodyLargeLeading,
+            letterSpacing = bodyTracking,
+            color = c.ink,
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.Normal,
+            fontSize = 14.sp,
+            lineHeight = bodyMediumLeading,
+            letterSpacing = bodyTracking,
+            color = c.inkSecondary,
+        ),
+        bodySmall = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.Normal,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.1.sp,
+            color = c.inkSecondary,
+        ),
+        labelLarge = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.sp,
+        ),
+        labelMedium = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.15.sp,
+        ),
+        labelSmall = TextStyle(
+            fontFamily = fonts.sans,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.8.sp,
+            color = c.inkSecondary,
+        ),
+    )
+}
 
 val AiGradientBrush: Brush
     get() {
@@ -221,15 +402,21 @@ fun VelumTheme(
     content: @Composable () -> Unit,
 ) {
     val palette = if (darkTheme) DarkVelumColors else LightVelumColors
+    val fonts = rememberVelumFonts()
+    val extraType = remember(palette, fonts) { extraTypographyFor(palette, fonts) }
+    val typography = remember(palette, darkTheme, fonts) { typographyFor(palette, darkTheme, fonts) }
     // Intentional write during composition: children composed later in this pass read the new
     // palette in the same frame (an effect would lag one frame, #118). Safe because nothing reads
     // Velum* tokens before VelumTheme in the tree (no backwards write), the guard keeps it to one
     // write per flip, and a discarded composition rolls the write back with its snapshot.
     if (VelumTokenBridge.current != palette) VelumTokenBridge.current = palette
-    CompositionLocalProvider(LocalVelumColors provides palette) {
+    CompositionLocalProvider(
+        LocalVelumColors provides palette,
+        LocalVelumType provides extraType,
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) darkScheme else lightScheme,
-            typography = remember(palette) { typographyFor(palette) },
+            typography = typography,
             content = content,
         )
     }
