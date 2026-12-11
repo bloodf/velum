@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Velum",
+    "slug": "velum",
+    "owner": "bloodf",
+    "android": {
+      "package": "dev.velum.app"
+    },
+    "ios": {
+      "bundleIdentifier": "dev.velum.app"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "0563e0ca-5b2d-4f4d-b590-d541b31b7b07"
+      }
+    }
+  }
+}

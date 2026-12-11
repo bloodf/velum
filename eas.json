@@ -1,0 +1,40 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "simulator": {
+      "android": {
+        "config": "android-simulator.yml",
+        "withoutCredentials": true
+      },
+      "ios": {
+        "config": "ios-simulator.yml",
+        "simulator": true,
+        "withoutCredentials": true
+      }
+    },
+    "production": {
+      "android": {
+        "config": "android-release.yml",
+        "distribution": "store",
+        "env": {
+          "VELUM_DISTRIBUTION": "store"
+        }
+      },
+      "ios": {
+        "config": "ios-release.yml",
+        "distribution": "store"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal"
+      },
+      "ios": {}
+    }
+  }
+}

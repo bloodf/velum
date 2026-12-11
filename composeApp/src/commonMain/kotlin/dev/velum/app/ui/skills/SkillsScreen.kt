@@ -121,30 +121,22 @@ fun SkillsScreen(
             title = if (isPt) "Skills de IA" else "AI Skills",
             onBack = onBack,
             trailing = {
-                Row(
+                Box(
                     modifier = Modifier
-                        .padding(end = 12.dp)
-                        .defaultMinSize(minHeight = 40.dp)
+                        .size(40.dp)
                         .clip(VelumShapes.Pill)
                         .background(VelumBlack)
                         .clickable(role = Role.Button) {
                             haptics.perform(HapticKind.Light)
                             showCreateSheet = true
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,
-                        contentDescription = null,
+                        contentDescription = if (isPt) "Nova skill" else "New skill",
                         tint = VelumOnBlack,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = if (isPt) "Nova skill" else "New skill",
-                        color = VelumOnBlack,
-                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             },
