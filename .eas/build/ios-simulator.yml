@@ -36,7 +36,6 @@ build:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -configuration Debug \
-            -arch arm64 \
             -derivedDataPath iosApp/build \
             CODE_SIGNING_ALLOWED=NO \
             build
