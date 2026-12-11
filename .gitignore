@@ -2,6 +2,8 @@
 .gradle/
 build/
 **/build/
+!.eas/build/
+!.eas/build/**
 !gradle/wrapper/gradle-wrapper.jar
 
 # IDE

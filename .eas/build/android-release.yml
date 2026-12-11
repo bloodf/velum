@@ -1,0 +1,47 @@
+build:
+  name: Build Velum Android Release AAB
+  steps:
+    - eas/checkout
+    - run:
+        name: Build signed Android release AAB
+        inputs:
+          credentials: ${ eas.job.secrets.buildCredentials }
+        command: |
+          set -euo pipefail
+          KEYSTORE_PATH="$(mktemp "${TMPDIR:-/tmp}/velum-upload-XXXXXX.jks")"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+          CREDS_JSON=$(cat <<'__VELUM_EAS_CREDS__'
+          ${ inputs.credentials }
+          __VELUM_EAS_CREDS__
+          )
+
+          if CREDS_JSON="$CREDS_JSON" node -e '
+            const fs = require("fs");
+            const raw = process.env.CREDS_JSON || "";
+            let parsed = {};
+            try { parsed = raw.trim() ? JSON.parse(raw) : {}; } catch {}
+            const ks = parsed && parsed.keystore;
+            if (!ks || !ks.dataBase64) process.exit(2);
+            fs.writeFileSync(process.argv[1], Buffer.from(ks.dataBase64, "base64"));
+          ' "$KEYSTORE_PATH"; then
+            export VELUM_UPLOAD_STORE_FILE="$KEYSTORE_PATH"
+            export VELUM_UPLOAD_STORE_PASSWORD="$(CREDS_JSON="$CREDS_JSON" node -e 'const c=JSON.parse(process.env.CREDS_JSON); process.stdout.write(String(c.keystore.keystorePassword ?? ""));')"
+            export VELUM_UPLOAD_KEY_ALIAS="$(CREDS_JSON="$CREDS_JSON" node -e 'const c=JSON.parse(process.env.CREDS_JSON); process.stdout.write(String(c.keystore.keyAlias ?? ""));')"
+            export VELUM_UPLOAD_KEY_PASSWORD="$(CREDS_JSON="$CREDS_JSON" node -e 'const c=JSON.parse(process.env.CREDS_JSON); process.stdout.write(String(c.keystore.keyPassword ?? ""));')"
+          elif [ -n "${VELUM_UPLOAD_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$VELUM_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+            export VELUM_UPLOAD_STORE_FILE="$KEYSTORE_PATH"
+          else
+            echo "Missing Android release signing credentials (EAS buildCredentials or VELUM_UPLOAD_*)" >&2
+            exit 1
+          fi
+
+          unset CREDS_JSON
+          chmod +x ./gradlew
+          ./gradlew :composeApp:bundleRelease -PvelumFlavor="${VELUM_DISTRIBUTION:-store}" --no-daemon --stacktrace
+    - eas/upload_artifact:
+        name: Upload Android Release AAB
+        inputs:
+          type: application-archive
+          path: composeApp/build/outputs/bundle/release/composeApp-release.aab
