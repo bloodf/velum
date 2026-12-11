@@ -6,10 +6,12 @@
   "build": {
     "simulator": {
       "android": {
+        "image": "latest",
         "config": "android-simulator.yml",
         "withoutCredentials": true
       },
       "ios": {
+        "image": "latest",
         "config": "ios-simulator.yml",
         "simulator": true,
         "withoutCredentials": true
@@ -17,6 +19,7 @@
     },
     "production": {
       "android": {
+        "image": "latest",
         "config": "android-release.yml",
         "distribution": "store",
         "env": {
@@ -24,6 +27,7 @@
         }
       },
       "ios": {
+        "image": "latest",
         "config": "ios-release.yml",
         "distribution": "store"
       }
