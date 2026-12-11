@@ -6,6 +6,10 @@ build:
         name: Prepare XcodeGen, CMake, JDK 17, and Xcode project
         command: |
           set -euo pipefail
+          unset EAS_BUILD_MAVEN_CACHE_URL
+          rm -rf "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          git config --global lfs.fetchexclude "*"
+          set-env GIT_LFS_SKIP_SMUDGE "1"
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           command -v cmake >/dev/null 2>&1 || brew install cmake
 

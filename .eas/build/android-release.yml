@@ -38,6 +38,8 @@ build:
           fi
 
           unset CREDS_JSON
+          unset EAS_BUILD_MAVEN_CACHE_URL
+          rm -rf "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
           chmod +x ./gradlew
           ./gradlew :composeApp:bundleRelease -PvelumFlavor="${VELUM_DISTRIBUTION:-store}" --no-daemon --stacktrace
     - eas/upload_artifact:
