@@ -7,7 +7,7 @@ build:
         command: |
           set -euo pipefail
           unset EAS_BUILD_MAVEN_CACHE_URL
-          rm -rf "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          rm -rf "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d" "${GRADLE_USER_HOME:-$HOME/.gradle}/init.gradle"
           chmod +x ./gradlew
           ./gradlew :composeApp:assembleDebug --no-daemon --stacktrace
     - eas/upload_artifact:
